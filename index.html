@@ -344,7 +344,8 @@
     }
 
     // --- 3. Settings ---
-    function getSettings() {
+    function getSettings(geminiKey: localStorage.getItem('cv_geminiKey') || 'AQ.Ab8RN6KjqRNi6Gz2JwSk71nTdYsLcjBF2aX6h7RUHGGIesICUA',
+) {
       return {
         geminiKey: localStorage.getItem('cv_geminiKey') || '',
         countryCode: localStorage.getItem('cv_countryCode') || '+91',
