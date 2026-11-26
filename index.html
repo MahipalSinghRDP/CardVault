@@ -6,12 +6,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="CardVault" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f172a" />
   <title>CardVault — Visiting Card Scanner</title>
   <link rel="apple-touch-icon" sizes="180x180" href="./icon.png" />
   <link rel="icon" type="image/png" href="./icon.png" />
 
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- OpenCV.js for real-time 4-corner card edge detection & perspective deskewing -->
+  <script async src="https://docs.opencv.org/4.9.0/opencv.js" onload="onOpenCvReady()"></script>
 
   <style>
     body {
@@ -43,7 +46,7 @@
         </div>
         <div>
           <h1 class="text-lg font-bold tracking-tight leading-none">CardVault</h1>
-          <p class="text-[11px] text-slate-400 mt-0.5">Apple Vision & Smart Card Scanner</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Auto-Edge & Live Text Card Scanner</p>
         </div>
       </div>
 
@@ -82,7 +85,7 @@
     <div id="installBanner" class="hidden mb-4 bg-blue-50 border border-blue-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
       <div class="text-xs text-blue-900">
         <span class="font-semibold block">Install CardVault on your Phone</span>
-        <span class="text-blue-700">Tap <strong>Share</strong> → <strong>Add to Home Screen</strong> for full-screen offline use.</span>
+        <span id="installTipText" class="text-blue-700">Tap <strong>Share</strong> → <strong>Add to Home Screen</strong> for offline use.</span>
       </div>
       <button onclick="dismissInstallBanner()" class="text-blue-500 text-xs font-semibold px-2 py-1">Hide</button>
     </div>
@@ -101,6 +104,45 @@
     </button>
   </div>
 
+  <!-- Full-Screen Live Auto-Edge Camera Scanner Modal -->
+  <div id="liveCameraModal" class="fixed inset-0 bg-black z-50 hidden flex flex-col">
+    <div class="safe-top px-4 py-3 flex items-center justify-between text-white bg-black/70 z-10">
+      <button onclick="closeLiveCamera()" class="text-sm font-semibold px-3 py-1.5 rounded-lg bg-white/10">Cancel</button>
+      <div class="text-center">
+        <span id="camTargetLabel" class="text-xs font-bold uppercase tracking-wider text-teal-400 block">Scanning Front Side</span>
+        <span id="camHintLabel" class="text-[11px] text-slate-300">Align card inside frame — auto-captures when steady</span>
+      </div>
+      <button onclick="toggleAutoCapture()" id="autoToggleBtn" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white">Auto: ON</button>
+    </div>
+
+    <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
+      <video id="camVideo" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover"></video>
+      <canvas id="camOverlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+    </div>
+
+    <div class="px-6 py-6 bg-black/80 flex items-center justify-around">
+      <label class="text-white text-xs font-semibold flex flex-col items-center gap-1 cursor-pointer">
+        <span class="w-11 h-11 rounded-full bg-white/15 flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </span>
+        <span>Gallery</span>
+        <input type="file" accept="image/*" class="hidden" onchange="handleGalleryFromLiveCam(event)" />
+      </label>
+
+      <!-- Manual Shutter Button -->
+      <button onclick="captureLiveFrameNow()" class="w-18 h-18 p-1 rounded-full border-4 border-white flex items-center justify-center active:scale-90 transition">
+        <span class="w-14 h-14 rounded-full bg-white block"></span>
+      </button>
+
+      <div class="w-11 text-center">
+        <span id="stabilityPct" class="text-xs font-bold text-emerald-400">0%</span>
+        <span class="text-[10px] text-slate-400 block">Lock</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Add / Edit Card Modal -->
   <div id="editorModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden flex items-end sm:items-center justify-center">
     <div class="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
@@ -112,38 +154,18 @@
 
       <div class="p-5 overflow-y-auto space-y-5">
 
-        <!-- 1. Native Apple Vision Live Text Box -->
-        <div class="bg-gradient-to-br from-blue-50 to-teal-50 border-2 border-blue-200 rounded-2xl p-3.5">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-xs font-bold text-blue-950 flex items-center gap-1.5">
-              <span>Apple Vision Live Text (100% Accurate)</span>
-            </span>
-            <button type="button" onclick="pasteFromClipboard()" class="bg-blue-600 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg">
-              Paste Text
-            </button>
-          </div>
-          <textarea id="liveTextBox" rows="3" oninput="handleLiveTextInput()"
-            placeholder="1. Tap inside this box&#10;2. Tap 'Scan Text' on the iPhone popup bar&#10;3. Point camera at Front (then Back) & tap Insert"
-            class="w-full px-3 py-2 bg-white border border-blue-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
-          <div class="flex items-center justify-between mt-1.5">
-            <span class="text-[11px] text-blue-800">Uses your iPhone's built-in Neural Engine offline.</span>
-            <button type="button" onclick="clearLiveText()" class="text-[11px] font-semibold text-slate-500">Clear</button>
-          </div>
-        </div>
-
-        <!-- 2. Front & Back Card Photo Capture -->
+        <!-- 1. Front & Back Auto-Edge Scanner Cards -->
         <div class="grid grid-cols-2 gap-3">
           <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3 text-center bg-slate-50 relative">
-            <img id="frontPreview" class="hidden w-full h-24 object-cover rounded-xl mb-2" />
+            <img id="frontPreview" class="hidden w-full h-24 object-contain bg-white rounded-xl mb-2 border border-slate-200" />
             <div id="frontPlaceholder" class="py-3">
-              <p class="text-xs font-bold text-slate-700">FRONT PHOTO</p>
-              <p class="text-[10px] text-slate-400 mt-0.5">Save visual card image</p>
+              <p class="text-xs font-bold text-slate-700">FRONT SIDE</p>
+              <p class="text-[10px] text-slate-400 mt-0.5">Auto-edge crop & scan</p>
             </div>
             <div class="flex gap-1.5 justify-center">
-              <label class="cursor-pointer bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
-                Camera
-                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event, 'front')" />
-              </label>
+              <button type="button" onclick="openLiveCamera('front')" class="bg-blue-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+                Auto Scan
+              </button>
               <label class="cursor-pointer bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg">
                 Photo
                 <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'front')" />
@@ -152,16 +174,15 @@
           </div>
 
           <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3 text-center bg-slate-50 relative">
-            <img id="backPreview" class="hidden w-full h-24 object-cover rounded-xl mb-2" />
+            <img id="backPreview" class="hidden w-full h-24 object-contain bg-white rounded-xl mb-2 border border-slate-200" />
             <div id="backPlaceholder" class="py-3">
-              <p class="text-xs font-bold text-slate-700">BACK PHOTO</p>
+              <p class="text-xs font-bold text-slate-700">BACK SIDE</p>
               <p class="text-[10px] text-slate-400 mt-0.5">Optional back side</p>
             </div>
             <div class="flex gap-1.5 justify-center">
-              <label class="cursor-pointer bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
-                Camera
-                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event, 'back')" />
-              </label>
+              <button type="button" onclick="openLiveCamera('back')" class="bg-blue-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+                Auto Scan
+              </button>
               <label class="cursor-pointer bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg">
                 Photo
                 <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'back')" />
@@ -170,10 +191,29 @@
           </div>
         </div>
 
-        <!-- Auto-OCR Status (runs when photo is uploaded and Live Text box is empty) -->
+        <!-- 2. Native Apple Vision / Google Lens Live Text Box -->
+        <div class="bg-gradient-to-br from-blue-50 to-teal-50 border border-blue-200 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between mb-1.5">
+            <span id="liveTextHeader" class="text-xs font-bold text-blue-950">
+              Apple Vision / Google Lens Live Text
+            </span>
+            <button type="button" onclick="pasteFromClipboard()" class="bg-blue-600 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg">
+              Paste Text
+            </button>
+          </div>
+          <textarea id="liveTextBox" rows="2" oninput="handleLiveTextInput()"
+            placeholder="Tap here → Tap 'Scan Text' on your keyboard/popup bar → Point camera at card"
+            class="w-full px-3 py-2 bg-white border border-blue-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+          <div class="flex items-center justify-between mt-1.5">
+            <span id="liveTextSubtext" class="text-[11px] text-blue-800">Uses your phone's built-in Vision / Lens engine.</span>
+            <button type="button" onclick="clearLiveText()" class="text-[11px] font-semibold text-slate-500">Clear</button>
+          </div>
+        </div>
+
+        <!-- Auto-OCR Status -->
         <div id="ocrStatus" class="hidden bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-center gap-3">
           <div class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
-          <span id="ocrStatusText" class="text-xs font-medium text-blue-800">Reading card photo...</span>
+          <span id="ocrStatusText" class="text-xs font-medium text-blue-800">Reading cropped card...</span>
         </div>
 
         <!-- Parsed Contact Fields -->
@@ -274,7 +314,11 @@
   </div>
 
   <script>
-    // --- 1. Dynamic PWA Manifest & Share ---
+    // --- 1. Platform Detection, Dynamic PWA Manifest & Share ---
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    let cvReady = false;
+    function onOpenCvReady() { cvReady = true; }
+
     (function setupPWA() {
       const iconAbsoluteUrl = new URL('./icon.png', window.location.href).href;
       const manifest = {
@@ -295,6 +339,17 @@
       manifestLink.href = URL.createObjectURL(manifestBlob);
       document.head.appendChild(manifestLink);
 
+      if (isAndroid) {
+        document.getElementById('installTipText').innerHTML = 'Tap <strong>⋮ Menu</strong> → <strong>Add to Home Screen</strong> for full-screen offline use.';
+        document.getElementById('liveTextHeader').textContent = 'Google Lens / Gboard Live Text';
+        document.getElementById('liveTextBox').placeholder = "Tap here → Tap 'Scan Text' on Gboard → Point camera at card";
+        document.getElementById('liveTextSubtext').textContent = 'Uses Google on-device ML Kit / Lens OCR.';
+      } else {
+        document.getElementById('liveTextHeader').textContent = 'Apple Vision Live Text';
+        document.getElementById('liveTextBox').placeholder = "Tap here → Tap 'Scan Text' on iPhone popup bar → Point camera at card";
+        document.getElementById('liveTextSubtext').textContent = "Uses your iPhone's built-in Neural Engine offline.";
+      }
+
       const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
       if (!isStandalone && !localStorage.getItem('hideInstallTip')) {
         document.getElementById('installBanner').classList.remove('hidden');
@@ -309,7 +364,7 @@
     async function shareApp() {
       const shareData = {
         title: 'CardVault — Visiting Card Scanner',
-        text: 'Scan & save visiting cards directly on your phone with CardVault:',
+        text: 'Scan & save visiting cards directly on iPhone or Android with CardVault:',
         url: window.location.href
       };
       if (navigator.share) {
@@ -320,7 +375,344 @@
       }
     }
 
-    // --- 2. IndexedDB Storage Layer ---
+    // --- 2. Live Auto-Edge Rectangle Detection & Perspective Crop Engine ---
+    let camStream = null;
+    let camAnimId = null;
+    let activeScanSide = 'front';
+    let autoCaptureEnabled = true;
+    let detectedQuad = null;
+    let lastQuad = null;
+    let stabilityFrames = 0;
+    const REQUIRED_STABLE_FRAMES = 22; // ~0.8 seconds steady lock
+
+    async function openLiveCamera(side) {
+      activeScanSide = side;
+      document.getElementById('camTargetLabel').textContent = side === 'front' ? 'Scanning Front Side' : 'Scanning Back Side';
+      document.getElementById('stabilityPct').textContent = '0%';
+      stabilityFrames = 0;
+      detectedQuad = null;
+      lastQuad = null;
+
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        const video = document.getElementById('camVideo');
+        video.srcObject = camStream;
+        await video.play();
+
+        document.getElementById('liveCameraModal').classList.remove('hidden');
+        startEdgeDetectionLoop();
+      } catch (err) {
+        // Fallback to native file camera if getUserMedia permission is blocked
+        alert('Live camera access unavailable—opening standard camera.');
+        const tempInput = document.createElement('input');
+        tempInput.type = 'file';
+        tempInput.accept = 'image/*';
+        tempInput.capture = 'environment';
+        tempInput.onchange = (e) => handleImageUpload(e, side);
+        tempInput.click();
+      }
+    }
+
+    function closeLiveCamera() {
+      if (camAnimId) cancelAnimationFrame(camAnimId);
+      camAnimId = null;
+      if (camStream) {
+        camStream.getTracks().forEach(t => t.stop());
+        camStream = null;
+      }
+      document.getElementById('liveCameraModal').classList.add('hidden');
+    }
+
+    function toggleAutoCapture() {
+      autoCaptureEnabled = !autoCaptureEnabled;
+      const btn = document.getElementById('autoToggleBtn');
+      btn.textContent = autoCaptureEnabled ? 'Auto: ON' : 'Auto: OFF';
+      btn.className = autoCaptureEnabled
+        ? 'text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white'
+        : 'text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-700 text-slate-300';
+      stabilityFrames = 0;
+    }
+
+    function startEdgeDetectionLoop() {
+      const video = document.getElementById('camVideo');
+      const overlay = document.getElementById('camOverlayCanvas');
+      const oCtx = overlay.getContext('2d');
+      const procCanvas = document.createElement('canvas');
+      const pCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+      function processFrame() {
+        if (!camStream) return;
+        if (video.readyState === video.HAVE_ENOUGH_DATA) {
+          overlay.width = overlay.clientWidth;
+          overlay.height = overlay.clientHeight;
+          oCtx.clearRect(0, 0, overlay.width, overlay.height);
+
+          // Draw subtle guide box when OpenCV is still loading or searching
+          const gw = overlay.width * 0.84;
+          const gh = gw * 0.58;
+          const gx = (overlay.width - gw) / 2;
+          const gy = (overlay.height - gh) / 2;
+
+          if (cvReady && typeof cv !== 'undefined') {
+            const procW = 360;
+            const procH = Math.round(procW * (video.videoHeight / video.videoWidth));
+            procCanvas.width = procW;
+            procCanvas.height = procH;
+            pCtx.drawImage(video, 0, 0, procW, procH);
+
+            const quad = findCardQuad(procCanvas);
+            if (quad) {
+              detectedQuad = quad;
+              // Map normalized quad coordinates to screen overlay accounting for object-cover crop
+              const screenPts = mapQuadToOverlay(quad, video.videoWidth, video.videoHeight, overlay.width, overlay.height);
+
+              // Check stability against previous frame
+              if (lastQuad && isQuadSteady(quad, lastQuad)) {
+                stabilityFrames++;
+              } else {
+                stabilityFrames = Math.max(0, stabilityFrames - 2);
+              }
+              lastQuad = quad;
+
+              const progress = Math.min(100, Math.round((stabilityFrames / REQUIRED_STABLE_FRAMES) * 100));
+              document.getElementById('stabilityPct').textContent = `${progress}%`;
+
+              // Draw bright glowing rectangle around detected card edges
+              oCtx.strokeStyle = progress > 60 ? '#10b981' : '#38bdf8';
+              oCtx.lineWidth = 4;
+              oCtx.fillStyle = progress > 60 ? 'rgba(16, 185, 129, 0.18)' : 'rgba(56, 189, 248, 0.12)';
+              oCtx.beginPath();
+              oCtx.moveTo(screenPts[0].x, screenPts[0].y);
+              oCtx.lineTo(screenPts[1].x, screenPts[1].y);
+              oCtx.lineTo(screenPts[2].x, screenPts[2].y);
+              oCtx.lineTo(screenPts[3].x, screenPts[3].y);
+              oCtx.closePath();
+              oCtx.fill();
+              oCtx.stroke();
+
+              // Draw corner dots
+              screenPts.forEach(pt => {
+                oCtx.beginPath();
+                oCtx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+                oCtx.fillStyle = '#ffffff';
+                oCtx.fill();
+              });
+
+              if (autoCaptureEnabled && stabilityFrames >= REQUIRED_STABLE_FRAMES) {
+                captureLiveFrameNow();
+                return;
+              }
+            } else {
+              detectedQuad = null;
+              stabilityFrames = 0;
+              document.getElementById('stabilityPct').textContent = '0%';
+              drawDashedGuide(oCtx, gx, gy, gw, gh);
+            }
+          } else {
+            drawDashedGuide(oCtx, gx, gy, gw, gh);
+          }
+        }
+        camAnimId = requestAnimationFrame(processFrame);
+      }
+      camAnimId = requestAnimationFrame(processFrame);
+    }
+
+    function drawDashedGuide(ctx, x, y, w, h) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([12, 8]);
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    }
+
+    function findCardQuad(canvas) {
+      let src = null, gray = null, blurred = null, edged = null, contours = null, hierarchy = null;
+      try {
+        src = cv.imread(canvas);
+        gray = new cv.Mat();
+        blurred = new cv.Mat();
+        edged = new cv.Mat();
+        contours = new cv.MatVector();
+        hierarchy = new cv.Mat();
+
+        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY, 0);
+        cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+        cv.Canny(blurred, edged, 50, 150);
+
+        const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
+        cv.dilate(edged, edged, kernel);
+        kernel.delete();
+
+        cv.findContours(edged, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+        const imgArea = canvas.width * canvas.height;
+        let bestQuad = null;
+        let maxArea = imgArea * 0.14; // Card must fill at least 14% of frame
+
+        for (let i = 0; i < contours.size(); i++) {
+          const cnt = contours.get(i);
+          const area = cv.contourArea(cnt);
+          if (area > maxArea) {
+            const peri = cv.arcLength(cnt, true);
+            const approx = new cv.Mat();
+            cv.approxPolyDP(cnt, approx, 0.025 * peri, true);
+            if (approx.rows === 4 && cv.isContourConvex(approx)) {
+              const pts = [];
+              for (let j = 0; j < 4; j++) {
+                pts.push({
+                  x: approx.data32S[j * 2] / canvas.width,
+                  y: approx.data32S[j * 2 + 1] / canvas.height
+                });
+              }
+              maxArea = area;
+              bestQuad = orderCorners(pts);
+            }
+            approx.delete();
+          }
+          cnt.delete();
+        }
+        return bestQuad;
+      } catch (e) {
+        return null;
+      } finally {
+        if (src) src.delete();
+        if (gray) gray.delete();
+        if (blurred) blurred.delete();
+        if (edged) edged.delete();
+        if (contours) contours.delete();
+        if (hierarchy) hierarchy.delete();
+      }
+    }
+
+    function orderCorners(pts) {
+      // Order: top-left, top-right, bottom-right, bottom-left
+      const sortedBySum = [...pts].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+      const tl = sortedBySum[0];
+      const br = sortedBySum[3];
+      const sortedByDiff = [...pts].sort((a, b) => (a.y - a.x) - (b.y - b.x));
+      const tr = sortedByDiff[0];
+      const bl = sortedByDiff[3];
+      return [tl, tr, br, bl];
+    }
+
+    function isQuadSteady(q1, q2) {
+      let totalDist = 0;
+      for (let i = 0; i < 4; i++) {
+        totalDist += Math.hypot(q1[i].x - q2[i].x, q1[i].y - q2[i].y);
+      }
+      return totalDist < 0.06;
+    }
+
+    function mapQuadToOverlay(normQuad, vw, vh, ow, oh) {
+      const videoAspect = vw / vh;
+      const overlayAspect = ow / oh;
+      let scale, offsetX = 0, offsetY = 0;
+
+      if (videoAspect > overlayAspect) {
+        scale = oh / vh;
+        offsetX = (ow - vw * scale) / 2;
+      } else {
+        scale = ow / vw;
+        offsetY = (oh - vh * scale) / 2;
+      }
+      return normQuad.map(pt => ({
+        x: pt.x * vw * scale + offsetX,
+        y: pt.y * vh * scale + offsetY
+      }));
+    }
+
+    async function captureLiveFrameNow() {
+      const video = document.getElementById('camVideo');
+      const fullCanvas = document.createElement('canvas');
+      fullCanvas.width = video.videoWidth;
+      fullCanvas.height = video.videoHeight;
+      const fCtx = fullCanvas.getContext('2d');
+      fCtx.drawImage(video, 0, 0, fullCanvas.width, fullCanvas.height);
+
+      const savedQuad = detectedQuad;
+      const targetSide = activeScanSide;
+      closeLiveCamera();
+
+      let finalCanvas = fullCanvas;
+
+      // Perspective-warp & auto-crop to exact card edges if rectangle was locked
+      if (savedQuad && cvReady && typeof cv !== 'undefined') {
+        try {
+          const w = fullCanvas.width;
+          const h = fullCanvas.height;
+          const srcPts = savedQuad.map(p => ({ x: p.x * w, y: p.y * h }));
+
+          const widthTop = Math.hypot(srcPts[1].x - srcPts[0].x, srcPts[1].y - srcPts[0].y);
+          const widthBottom = Math.hypot(srcPts[2].x - srcPts[3].x, srcPts[2].y - srcPts[3].y);
+          const targetW = Math.round(Math.max(widthTop, widthBottom));
+
+          const heightLeft = Math.hypot(srcPts[3].x - srcPts[0].x, srcPts[3].y - srcPts[0].y);
+          const heightRight = Math.hypot(srcPts[2].x - srcPts[1].x, srcPts[2].y - srcPts[1].y);
+          const targetH = Math.round(Math.max(heightLeft, heightRight));
+
+          if (targetW > 200 && targetH > 120) {
+            const srcMat = cv.imread(fullCanvas);
+            const dstMat = new cv.Mat();
+            const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+              srcPts[0].x, srcPts[0].y,
+              srcPts[1].x, srcPts[1].y,
+              srcPts[2].x, srcPts[2].y,
+              srcPts[3].x, srcPts[3].y
+            ]);
+            const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+              0, 0,
+              targetW, 0,
+              targetW, targetH,
+              0, targetH
+            ]);
+            const M = cv.getPerspectiveTransform(srcTri, dstTri);
+            cv.warpPerspective(srcMat, dstMat, M, new cv.Size(targetW, targetH));
+
+            const warpedCanvas = document.createElement('canvas');
+            cv.imshow(warpedCanvas, dstMat);
+            finalCanvas = warpedCanvas;
+
+            srcMat.delete(); dstMat.delete(); srcTri.delete(); dstTri.delete(); M.delete();
+          }
+        } catch (e) {}
+      }
+
+      // Scale cleanly to max 1100px width
+      const outCanvas = document.createElement('canvas');
+      const scale = Math.min(1, 1100 / finalCanvas.width);
+      outCanvas.width = Math.round(finalCanvas.width * scale);
+      outCanvas.height = Math.round(finalCanvas.height * scale);
+      outCanvas.getContext('2d').drawImage(finalCanvas, 0, 0, outCanvas.width, outCanvas.height);
+
+      const dataUrl = outCanvas.toDataURL('image/jpeg', 0.85);
+      if (targetSide === 'front') {
+        currentFrontDataUrl = dataUrl;
+        updateImagePreview('front', dataUrl);
+      } else {
+        currentBackDataUrl = dataUrl;
+        updateImagePreview('back', dataUrl);
+      }
+
+      if (!document.getElementById('liveTextBox').value.trim()) {
+        await runPhotoOCR(dataUrl, outCanvas);
+      }
+    }
+
+    function handleGalleryFromLiveCam(event) {
+      const side = activeScanSide;
+      closeLiveCamera();
+      handleImageUpload(event, side);
+    }
+
+    // --- 3. IndexedDB Storage Layer ---
     const DB_NAME = 'CardVaultDB';
     const STORE_NAME = 'cards';
     let db;
@@ -372,7 +764,7 @@
       });
     }
 
-    // --- 3. Settings ---
+    // --- 4. Settings ---
     function getSettings() {
       return {
         countryCode: localStorage.getItem('cv_countryCode') || '+91',
@@ -399,11 +791,11 @@
       closeSettings();
     }
 
-    // --- 4. Apple Vision Live Text + Smart Parser ---
+    // --- 5. Universal Live Text + On-Device ML Kit + Cloud OCR Fallback ---
     function handleLiveTextInput() {
       const raw = document.getElementById('liveTextBox').value;
       if (!raw.trim()) return;
-      const lines = raw.split(/\r?\n/).map(t => ({ text: t.trim(), height: 12 })).filter(l => l.text.length > 1);
+      const lines = raw.split(/\r?\n/).map(t => t.trim()).filter(t => t.length > 1);
       applyParsedFields(parseCardLines(lines));
     }
 
@@ -437,7 +829,6 @@
       document.getElementById('f_address').value = parsed.address || '';
     }
 
-    // Photo compression & fallback OCR (for non-iOS or photo uploads)
     function compressImage(file, maxWidth = 1100) {
       return new Promise((resolve) => {
         const reader = new FileReader();
@@ -450,7 +841,7 @@
             canvas.height = Math.round(img.height * scale);
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL('image/jpeg', 0.8));
+            resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.82), canvas });
           };
           img.src = e.target.result;
         };
@@ -462,42 +853,59 @@
       const file = event.target.files[0];
       if (!file) return;
 
-      const compressed = await compressImage(file);
+      const { dataUrl, canvas } = await compressImage(file);
       if (side === 'front') {
-        currentFrontDataUrl = compressed;
-        updateImagePreview('front', compressed);
+        currentFrontDataUrl = dataUrl;
+        updateImagePreview('front', dataUrl);
       } else {
-        currentBackDataUrl = compressed;
-        updateImagePreview('back', compressed);
+        currentBackDataUrl = dataUrl;
+        updateImagePreview('back', dataUrl);
       }
 
-      // Only run fallback cloud OCR if the user hasn't already scanned via Apple Live Text
       if (!document.getElementById('liveTextBox').value.trim()) {
-        await runFallbackOCR(compressed);
+        await runPhotoOCR(dataUrl, canvas);
       }
     }
 
-    async function runFallbackOCR(imageDataUrl) {
+    async function runPhotoOCR(imageDataUrl, canvas) {
       const statusBox = document.getElementById('ocrStatus');
       statusBox.classList.remove('hidden');
-      try {
-        const formData = new FormData();
-        formData.append('base64Image', imageDataUrl);
-        formData.append('language', 'eng');
-        formData.append('detectOrientation', 'true');
-        formData.append('scale', 'true');
-        formData.append('OCREngine', '2');
 
-        const res = await fetch('https://api.ocr.space/parse/image', {
-          method: 'POST',
-          headers: { 'apikey': 'helloworld' },
-          body: formData
-        });
-        const data = await res.json();
-        const text = data.ParsedResults?.[0]?.ParsedText || '';
-        if (text.trim()) {
+      try {
+        let extractedText = '';
+
+        // 1. Try Chrome's built-in on-device Google ML Kit TextDetector (Android Chrome)
+        if ('TextDetector' in window) {
+          try {
+            const detector = new window.TextDetector();
+            const blocks = await detector.detect(canvas);
+            if (blocks && blocks.length) {
+              extractedText = blocks.map(b => b.rawValue).join('\n');
+            }
+          } catch (e) {}
+        }
+
+        // 2. Fallback to OCR.space Engine 2
+        if (!extractedText.trim()) {
+          const formData = new FormData();
+          formData.append('base64Image', imageDataUrl);
+          formData.append('language', 'eng');
+          formData.append('detectOrientation', 'true');
+          formData.append('scale', 'true');
+          formData.append('OCREngine', '2');
+
+          const res = await fetch('https://api.ocr.space/parse/image', {
+            method: 'POST',
+            headers: { 'apikey': 'helloworld' },
+            body: formData
+          });
+          const data = await res.json();
+          extractedText = data.ParsedResults?.[0]?.ParsedText || '';
+        }
+
+        if (extractedText.trim()) {
           const existing = document.getElementById('liveTextBox').value.trim();
-          document.getElementById('liveTextBox').value = existing ? `${existing}\n${text.trim()}` : text.trim();
+          document.getElementById('liveTextBox').value = existing ? `${existing}\n${extractedText.trim()}` : textTrim(extractedText);
           handleLiveTextInput();
         }
       } catch (e) {} finally {
@@ -505,15 +913,17 @@
       }
     }
 
+    function textTrim(s) { return s.trim(); }
+
     function parseCardLines(lines) {
       const result = {
         fullName: '', designation: '', companyName: '',
         mobilePhone: '', altPhone: '', email: '', website: '', address: ''
       };
 
-      const addressKeywords = /\b(road|rd|street|st|cross|main|floor|flr|building|bldg|tower|plaza|complex|nagar|layout|phase|sector|block|colony|marg|avenue|ave|opp|opposite|near|behind|beside|plot|bengaluru|bangalore|mumbai|delhi|chennai|hyderabad|pune|kolkata|india|karnataka|maharashtra|tamil nadu|residency|brigade|indiranagar|koramangala|jayanagar|whitefield)\b/i;
-      const companySuffixes = /\b(pvt|ltd|limited|llp|inc|corp|co\.|company|enterprises|solutions|technologies|tech|services|travels|tours|world|group|associates|traders|industries|international|global|agency|consultants|studio|labs|ventures|holdings|exports|imports|bank|hospital|hotel|resorts)\b/i;
-      const roleKeywords = /\b(manager|director|founder|co-founder|ceo|cto|cfo|coo|partner|head|lead|executive|consultant|engineer|owner|proprietor|president|vp|specialist|coordinator|advisor|architect|officer|representative|advocate|doctor|dr\.)\b/i;
+      const addressKeywords = /\b(road|rd|street|st|cross|main|floor|flr|building|bldg|tower|plaza|complex|nagar|layout|phase|sector|block|colony|marg|avenue|ave|opp|opposite|near|behind|beside|plot|bengaluru|bangalore|mumbai|delhi|chennai|hyderabad|pune|kolkata|india|karnataka|maharashtra|tamil nadu|residency|brigade|indiranagar|koramangala|jayanagar|whitefield|gujarat|rajasthan|kerala|telangana|noida|gurgaon|gurugram)\b/i;
+      const companySuffixes = /\b(pvt|ltd|limited|llp|inc|corp|co\.|company|enterprises|solutions|technologies|tech|services|travels|tours|world|group|associates|traders|industries|international|global|agency|consultants|studio|labs|ventures|holdings|exports|imports|bank|hospital|hotel|resorts|logistics|builders|developers|motors|jewellers)\b/i;
+      const roleKeywords = /\b(manager|director|founder|co-founder|ceo|cto|cfo|coo|partner|head|lead|executive|consultant|engineer|owner|proprietor|president|vp|specialist|coordinator|advisor|architect|officer|representative|advocate|doctor|dr\.|chairman|md)\b/i;
 
       const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
       const urlRegex = /(?:https?:\/\/|www\.)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}[^\s]*/i;
@@ -523,8 +933,8 @@
       let addressParts = [];
       let unclaimed = [];
 
-      for (const item of lines) {
-        let line = item.text.replace(/[|•]/g, ' ').trim();
+      for (const rawLine of lines) {
+        let line = rawLine.replace(/[|•]/g, ' ').trim();
         if (!line) continue;
 
         const emailMatch = line.match(emailRegex);
@@ -550,14 +960,15 @@
           }
         }
 
-        line = line.replace(/^(m|mob|mobile|tel|ph|phone|e|email|w|web|add|address)\s*[:.-]\s*/i, '').trim();
+        line = line.replace(/^(m|mob|mobile|tel|ph|phone|e|email|w|web|add|address|off|office)\s*[:.-]\s*/i, '').trim();
         if ((line.match(/[a-zA-Z0-9]/g) || []).length < 2) continue;
 
         const hasPin = /\b\d{6}\b/.test(line);
         const hasAddrWord = addressKeywords.test(line);
         const commaCount = (line.match(/,/g) || []).length;
+        const startsWithDoorNo = /^(#?\d+[a-zA-Z0-9/-]*\s*,|\bno\.?\s*\d+|\bplot\b|\bflat\b|\bshop\b|\boffice\s*no)/i.test(line);
 
-        if (hasPin || hasAddrWord || commaCount >= 2) {
+        if (hasPin || hasAddrWord || commaCount >= 2 || startsWithDoorNo) {
           addressParts.push(line);
         } else {
           unclaimed.push(line);
@@ -578,7 +989,7 @@
         }
       }
 
-      // Company Name (corporate keyword or ALL-CAPS brand line)
+      // Company Name
       let afterCompany = [];
       const suffixIdx = afterRole.findIndex(t => companySuffixes.test(t));
       if (suffixIdx !== -1) {
@@ -586,24 +997,34 @@
         afterRole.splice(suffixIdx, 1);
         afterCompany = afterRole;
       } else {
-        const allCapsIdx = afterRole.findIndex(t => t === t.toUpperCase() && /[A-Z]{3,}/.test(t) && t.length <= 40);
-        if (allCapsIdx !== -1 && afterRole.length >= 2) {
-          result.companyName = afterRole[allCapsIdx];
-          afterRole.splice(allCapsIdx, 1);
+        const domainBrand = (result.email.split('@')[1] || result.website.replace(/^https?:\/\/(www\.)?/, '')).split('.')[0]?.toLowerCase() || '';
+        const domainMatchIdx = domainBrand.length >= 4
+          ? afterRole.findIndex(t => t.toLowerCase().replace(/\s+/g, '').includes(domainBrand))
+          : -1;
+
+        if (domainMatchIdx !== -1) {
+          result.companyName = afterRole[domainMatchIdx];
+          afterRole.splice(domainMatchIdx, 1);
+          afterCompany = afterRole;
+        } else {
+          const allCapsIdx = afterRole.findIndex(t => t === t.toUpperCase() && /[A-Z]{3,}/.test(t) && t.length <= 42);
+          if (allCapsIdx !== -1 && afterRole.length >= 2) {
+            result.companyName = afterRole[allCapsIdx];
+            afterRole.splice(allCapsIdx, 1);
+          }
+          afterCompany = afterRole;
         }
-        afterCompany = afterRole;
       }
 
       // Personal Full Name
       for (const text of afterCompany) {
         if (!result.fullName && !/\d/.test(text) && text.length <= 35) {
           result.fullName = text;
-        } else if (!result.companyName) {
+        } else if (!result.companyName && !/\d{3,}/.test(text)) {
           result.companyName = text;
         }
       }
 
-      // Email domain fallback for Company Name
       if (!result.companyName && result.email.includes('@')) {
         const domain = result.email.split('@')[1].split('.')[0];
         if (!['gmail', 'yahoo', 'hotmail', 'outlook', 'icloud', 'rediffmail'].includes(domain.toLowerCase())) {
@@ -614,7 +1035,7 @@
       return result;
     }
 
-    // --- 5. Editor & Directory Rendering ---
+    // --- 6. Editor & Directory Rendering ---
     function openScannerModal(existingCard = null) {
       editingCardId = existingCard ? existingCard.id : null;
       document.getElementById('editorTitle').textContent = existingCard ? 'Edit Card' : 'New Visiting Card';
@@ -730,7 +1151,7 @@
       `).join('');
     }
 
-    // --- 6. Detail Screen & Active Networking Actions ---
+    // --- 7. Detail Screen & Active Networking Actions ---
     function openDetailModal(id) {
       openedCardId = id;
       const c = allCards.find(item => item.id === id);
