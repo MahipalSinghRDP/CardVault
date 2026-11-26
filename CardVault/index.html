@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CardVault" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>CardVault — Visiting Card Scanner</title>
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon.png" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+
+  <!-- Tailwind CSS for clean mobile-first UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tesseract.js for client-side OCR -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .safe-top {
+      padding-top: max(1rem, env(safe-area-inset-top));
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="bg-slate-900 text-white safe-top px-4 pb-4 sticky top-0 z-30 shadow-md">
+    <div class="max-w-xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <img src="./icon.png" alt="CardVault" onerror="this.style.display='none'; document.getElementById('fallbackLogo').classList.remove('hidden');" class="w-9 h-9 rounded-xl object-cover shadow-inner" />
+        <div id="fallbackLogo" class="hidden w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-teal-400 flex items-center justify-center shadow-inner">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 10h10M7 14h6" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight leading-none">CardVault</h1>
+          <p class="text-[11px] text-slate-400 mt-0.5">Smart Visiting Card Scanner</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="exportCSV()" title="Export CSV" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+        </button>
+        <button onclick="openSettings()" title="Settings" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Search Bar -->
+    <div class="max-w-xl mx-auto mt-3 relative">
+      <input id="searchInput" type="search" oninput="renderCards()" placeholder="Search name, company, event, phone..."
+        class="w-full bg-slate-800/90 text-white placeholder-slate-400 text-sm rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+      </svg>
+    </div>
+  </header>
+
+  <!-- Main Directory List -->
+  <main class="flex-1 max-w-xl w-full mx-auto px-4 py-4 pb-24">
+    <div id="installBanner" class="hidden mb-4 bg-blue-50 border border-blue-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+      <div class="text-xs text-blue-900">
+        <span class="font-semibold block">Install CardVault on your Phone</span>
+        <span class="text-blue-700">Tap <strong>Share</strong> → <strong>Add to Home Screen</strong> for full-screen offline use.</span>
+      </div>
+      <button onclick="dismissInstallBanner()" class="text-blue-500 text-xs font-semibold px-2 py-1">Hide</button>
+    </div>
+
+    <div id="cardsContainer" class="space-y-3"></div>
+  </main>
+
+  <!-- Floating Scan Button -->
+  <div class="fixed bottom-6 inset-x-0 flex justify-center z-30 pointer-events-none">
+    <button onclick="openScannerModal()" class="pointer-events-auto flex items-center gap-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-semibold px-6 py-3.5 rounded-full shadow-xl shadow-blue-600/30 transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+      <span>Scan Card</span>
+    </button>
+  </div>
+
+  <!-- Add / Edit Card Modal -->
+  <div id="editorModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <button onclick="closeEditorModal()" class="text-slate-500 font-medium text-sm">Cancel</button>
+        <h2 id="editorTitle" class="font-bold text-slate-900">New Visiting Card</h2>
+        <button onclick="saveCurrentCard()" class="text-blue-600 font-bold text-sm">Save</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5">
+        <!-- Front & Back Capture -->
+        <div class="grid grid-cols-2 gap-3">
+          <!-- Front Side -->
+          <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3 text-center bg-slate-50 relative">
+            <img id="frontPreview" class="hidden w-full h-28 object-cover rounded-xl mb-2" />
+            <div id="frontPlaceholder" class="py-4">
+              <p class="text-xs font-bold text-slate-700">FRONT SIDE</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Name, Role & Logo</p>
+            </div>
+            <div class="flex gap-1.5 justify-center">
+              <label class="cursor-pointer bg-blue-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+                Camera
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event, 'front')" />
+              </label>
+              <label class="cursor-pointer bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg">
+                Photo
+                <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'front')" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Back Side -->
+          <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3 text-center bg-slate-50 relative">
+            <img id="backPreview" class="hidden w-full h-28 object-cover rounded-xl mb-2" />
+            <div id="backPlaceholder" class="py-4">
+              <p class="text-xs font-bold text-slate-700">BACK SIDE</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Address / Extra Info</p>
+            </div>
+            <div class="flex gap-1.5 justify-center">
+              <label class="cursor-pointer bg-blue-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+                Camera
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event, 'back')" />
+              </label>
+              <label class="cursor-pointer bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg">
+                Photo
+                <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'back')" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- OCR Status Bar -->
+        <div id="ocrStatus" class="hidden bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-center gap-3">
+          <div class="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+          <span id="ocrStatusText" class="text-xs font-medium text-blue-800">Reading card text...</span>
+        </div>
+
+        <!-- Fields -->
+        <div class="space-y-3">
+          <div>
+            <label class="text-[11px] font-bold uppercase text-slate-400">Full Name</label>
+            <input id="f_fullName" type="text" placeholder="e.g. Rajesh Sharma" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[11px] font-bold uppercase text-slate-400">Designation</label>
+              <input id="f_designation" type="text" placeholder="Director / Manager" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold uppercase text-slate-400">Company</label>
+              <input id="f_companyName" type="text" placeholder="Company Pvt Ltd" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[11px] font-bold uppercase text-slate-400">Mobile Phone</label>
+              <input id="f_mobilePhone" type="tel" placeholder="+91 98440..." class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold uppercase text-slate-400">Alt / Office Phone</label>
+              <input id="f_altPhone" type="tel" placeholder="080 2222..." class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[11px] font-bold uppercase text-slate-400">Email</label>
+              <input id="f_email" type="email" placeholder="name@company.com" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold uppercase text-slate-400">Website</label>
+              <input id="f_website" type="url" placeholder="www.company.com" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+          </div>
+          <div>
+            <label class="text-[11px] font-bold uppercase text-slate-400">Office Address</label>
+            <textarea id="f_address" rows="2" placeholder="Street, Area, City, PIN" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+          </div>
+          <div>
+            <label class="text-[11px] font-bold uppercase text-slate-400">Event / Met At</label>
+            <input id="f_eventSource" type="text" placeholder="e.g. BNI Meeting, Travel Expo" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold uppercase text-slate-400">Notes</label>
+            <textarea id="f_notes" rows="2" placeholder="Follow-up points..." class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card Detail Modal -->
+  <div id="detailModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <button onclick="closeDetailModal()" class="text-slate-500 font-medium text-sm">Close</button>
+        <h2 class="font-bold text-slate-900">Contact Details</h2>
+        <div class="flex gap-3">
+          <button onclick="editOpenedCard()" class="text-blue-600 font-semibold text-sm">Edit</button>
+          <button onclick="deleteOpenedCard()" class="text-red-500 font-semibold text-sm">Delete</button>
+        </div>
+      </div>
+
+      <div id="detailBody" class="p-5 overflow-y-auto space-y-5"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <button onclick="closeSettings()" class="text-slate-500 font-medium text-sm">Cancel</button>
+        <h2 class="font-bold text-slate-900">Quick Action Templates</h2>
+        <button onclick="saveSettings()" class="text-blue-600 font-bold text-sm">Save</button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <div>
+          <label class="text-xs font-bold uppercase text-slate-400">Default Country Code</label>
+          <input id="s_countryCode" type="text" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm" />
+          <p class="text-[11px] text-slate-400 mt-1">Added automatically to 10-digit numbers for WhatsApp.</p>
+        </div>
+        <div>
+          <label class="text-xs font-bold uppercase text-slate-400">1-Tap WhatsApp Greeting ({Name})</label>
+          <textarea id="s_waTemplate" rows="3" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"></textarea>
+        </div>
+        <div>
+          <label class="text-xs font-bold uppercase text-slate-400">Email Subject ({Name})</label>
+          <input id="s_emailSubject" type="text" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm" />
+        </div>
+        <div>
+          <label class="text-xs font-bold uppercase text-slate-400">Email Body ({Name})</label>
+          <textarea id="s_emailBody" rows="4" class="w-full mt-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- 1. Dynamic PWA Manifest ---
+    (function setupPWA() {
+      const iconAbsoluteUrl = new URL('./icon.png', window.location.href).href;
+
+      const manifest = {
+        name: 'CardVault — Visiting Card Scanner',
+        short_name: 'CardVault',
+        start_url: './',
+        display: 'standalone',
+        background_color: '#0f172a',
+        theme_color: '#0f172a',
+        icons: [
+          { src: iconAbsoluteUrl, sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: iconAbsoluteUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+        ]
+      };
+      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      const manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      manifestLink.href = URL.createObjectURL(manifestBlob);
+      document.head.appendChild(manifestLink);
+
+      // Show iOS install tip if running in Safari browser tab (not standalone)
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+      if (!isStandalone && !localStorage.getItem('hideInstallTip')) {
+        document.getElementById('installBanner').classList.remove('hidden');
+      }
+    })();
+
+    function dismissInstallBanner() {
+      localStorage.setItem('hideInstallTip', '1');
+      document.getElementById('installBanner').classList.add('hidden');
+    }
+
+    // --- 2. IndexedDB Storage Layer ---
+    const DB_NAME = 'CardVaultDB';
+    const STORE_NAME = 'cards';
+    let db;
+    let allCards = [];
+    let editingCardId = null;
+    let openedCardId = null;
+    let currentFrontDataUrl = null;
+    let currentBackDataUrl = null;
+
+    function initDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains(STORE_NAME)) {
+            database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = (e) => {
+          db = e.target.result;
+          resolve();
+        };
+        req.onerror = (e) => reject(e);
+      });
+    }
+
+    function loadAllCards() {
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.getAll();
+        req.onsuccess = () => {
+          allCards = (req.result || []).sort((a, b) => b.dateScanned - a.dateScanned);
+          renderCards();
+          resolve();
+        };
+      });
+    }
+
+    function putCard(card) {
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(card);
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    function removeCard(id) {
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    // --- 3. Settings Management ---
+    function getSettings() {
+      return {
+        countryCode: localStorage.getItem('cv_countryCode') || '+91',
+        waTemplate: localStorage.getItem('cv_waTemplate') || 'Hi {Name}, great connecting with you! Sharing my contact details here so we can stay in touch.',
+        emailSubject: localStorage.getItem('cv_emailSubject') || 'Great connecting with you, {Name}',
+        emailBody: localStorage.getItem('cv_emailBody') || 'Hi {Name},\n\nIt was a pleasure meeting you. Let’s stay in touch!\n\nBest regards,'
+      };
+    }
+
+    function openSettings() {
+      const s = getSettings();
+      document.getElementById('s_countryCode').value = s.countryCode;
+      document.getElementById('s_waTemplate').value = s.waTemplate;
+      document.getElementById('s_emailSubject').value = s.emailSubject;
+      document.getElementById('s_emailBody').value = s.emailBody;
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettings() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    function saveSettings() {
+      localStorage.setItem('cv_countryCode', document.getElementById('s_countryCode').value.trim() || '+91');
+      localStorage.setItem('cv_waTemplate', document.getElementById('s_waTemplate').value);
+      localStorage.setItem('cv_emailSubject', document.getElementById('s_emailSubject').value);
+      localStorage.setItem('cv_emailBody', document.getElementById('s_emailBody').value);
+      closeSettings();
+    }
+
+    // --- 4. Image Compression & Two-Sided OCR Engine ---
+    function compressImage(file, maxWidth = 1280) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const scale = Math.min(1, maxWidth / img.width);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleImageUpload(event, side) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const compressed = await compressImage(file);
+      if (side === 'front') {
+        currentFrontDataUrl = compressed;
+        document.getElementById('frontPreview').src = compressed;
+        document.getElementById('frontPreview').classList.remove('hidden');
+        document.getElementById('frontPlaceholder').classList.add('hidden');
+      } else {
+        currentBackDataUrl = compressed;
+        document.getElementById('backPreview').src = compressed;
+        document.getElementById('backPreview').classList.remove('hidden');
+        document.getElementById('backPlaceholder').classList.add('hidden');
+      }
+
+      await runCombinedOCR();
+    }
+
+    async function runCombinedOCR() {
+      const images = [currentFrontDataUrl, currentBackDataUrl].filter(Boolean);
+      if (!images.length) return;
+
+      const statusBox = document.getElementById('ocrStatus');
+      const statusText = document.getElementById('ocrStatusText');
+      statusBox.classList.remove('hidden');
+
+      let lineObjects = [];
+      for (let i = 0; i < images.length; i++) {
+        statusText.textContent = `Scanning side ${i + 1} of ${images.length}...`;
+        const res = await Tesseract.recognize(images[i], 'eng');
+        const lines = res.data.lines || [];
+        for (const l of lines) {
+          const txt = (l.text || '').trim();
+          const h = l.bbox ? (l.bbox.y1 - l.bbox.y0) : 12;
+          if (txt.length > 1) lineObjects.push({ text: txt, height: h });
+        }
+      }
+
+      const parsed = parseCardLines(lineObjects);
+      if (parsed.fullName) document.getElementById('f_fullName').value = parsed.fullName;
+      if (parsed.designation) document.getElementById('f_designation').value = parsed.designation;
+      if (parsed.companyName) document.getElementById('f_companyName').value = parsed.companyName;
+      if (parsed.mobilePhone) document.getElementById('f_mobilePhone').value = parsed.mobilePhone;
+      if (parsed.altPhone) document.getElementById('f_altPhone').value = parsed.altPhone;
+      if (parsed.email) document.getElementById('f_email').value = parsed.email;
+      if (parsed.website) document.getElementById('f_website').value = parsed.website;
+      if (parsed.address) document.getElementById('f_address').value = parsed.address;
+
+      statusBox.classList.add('hidden');
+    }
+
+    function parseCardLines(lines) {
+      const result = {
+        fullName: '', designation: '', companyName: '',
+        mobilePhone: '', altPhone: '', email: '', website: '', address: ''
+      };
+
+      const addressKeywords = /\b(road|rd|street|st|cross|main|floor|flr|building|bldg|tower|plaza|complex|nagar|layout|phase|sector|block|colony|marg|avenue|ave|opp|opposite|near|behind|beside|plot|bengaluru|bangalore|mumbai|delhi|chennai|hyderabad|pune|kolkata|india|karnataka|maharashtra|tamil nadu)\b/i;
+      const companySuffixes = /\b(pvt|ltd|limited|llp|inc|corp|co\.|company|enterprises|solutions|technologies|tech|services|travels|tours|world|group|associates|traders|industries|international|global|agency|consultants|studio|labs|ventures|holdings|exports|imports)\b/i;
+      const roleKeywords = /\b(manager|director|founder|co-founder|ceo|cto|cfo|coo|partner|head|lead|executive|consultant|engineer|owner|proprietor|president|vp|specialist|coordinator|advisor|architect|officer|representative)\b/i;
+
+      const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+      const urlRegex = /(https?:\/\/|www\.)[^\s]+/i;
+      const phoneRegex = /(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,5}\)?[\s.-]?)?\d{3,5}[\s.-]?\d{4,6}/g;
+
+      let phones = [];
+      let addressParts = [];
+      let unclaimed = [];
+
+      for (const item of lines) {
+        let line = item.text.replace(/[|•]/g, ' ').trim();
+        if (!line) continue;
+
+        // Email
+        const emailMatch = line.match(emailRegex);
+        if (emailMatch) {
+          if (!result.email) result.email = emailMatch[0];
+          line = line.replace(emailMatch[0], '').trim();
+        }
+
+        // Website
+        const urlMatch = line.match(urlRegex);
+        if (urlMatch) {
+          if (!result.website) result.website = urlMatch[0];
+          line = line.replace(urlMatch[0], '').trim();
+        }
+
+        // Phones
+        const phoneMatches = line.match(phoneRegex);
+        if (phoneMatches) {
+          for (const pm of phoneMatches) {
+            const digits = pm.replace(/\D/g, '');
+            if (digits.length >= 8 && digits.length <= 15 && !/\b\d{6}\b/.test(pm.trim())) {
+              phones.push(pm.trim());
+              line = line.replace(pm, '').trim();
+            }
+          }
+        }
+
+        if (line.length < 2) continue;
+
+        // Address detection (6-digit PIN code, address keywords, or 2+ commas)
+        const hasPin = /\b\d{6}\b/.test(line);
+        const hasAddrWord = addressKeywords.test(line);
+        const commaCount = (line.match(/,/g) || []).length;
+
+        if (hasPin || hasAddrWord || commaCount >= 2) {
+          addressParts.push(line);
+        } else {
+          unclaimed.push({ text: line, height: item.height });
+        }
+      }
+
+      if (phones[0]) result.mobilePhone = phones[0];
+      if (phones[1]) result.altPhone = phones[1];
+      result.address = addressParts.join(', ');
+
+      // Role / Designation
+      let afterRole = [];
+      for (const item of unclaimed) {
+        if (!result.designation && roleKeywords.test(item.text)) {
+          result.designation = item.text;
+        } else {
+          afterRole.push(item);
+        }
+      }
+
+      // Company Name (corporate suffix OR tallest bounding box text)
+      let afterCompany = [];
+      const suffixIdx = afterRole.findIndex(i => companySuffixes.test(i.text));
+      if (suffixIdx !== -1) {
+        result.companyName = afterRole[suffixIdx].text;
+        afterRole.splice(suffixIdx, 1);
+        afterCompany = afterRole;
+      } else if (afterRole.length >= 2) {
+        const sortedByHeight = [...afterRole].sort((a, b) => b.height - a.height);
+        result.companyName = sortedByHeight[0].text;
+        afterCompany = afterRole.filter(i => i.text !== result.companyName);
+      } else {
+        afterCompany = afterRole;
+      }
+
+      // Full Name
+      for (const item of afterCompany) {
+        if (!result.fullName && item.text.length <= 35) {
+          result.fullName = item.text;
+        } else if (!result.companyName) {
+          result.companyName = item.text;
+        }
+      }
+
+      // Email domain fallback for Company Name
+      if (!result.companyName && result.email.includes('@')) {
+        const domain = result.email.split('@')[1].split('.')[0];
+        if (!['gmail', 'yahoo', 'hotmail', 'outlook', 'icloud', 'rediffmail'].includes(domain.toLowerCase())) {
+          result.companyName = domain.charAt(0).toUpperCase() + domain.slice(1);
+        }
+      }
+
+      return result;
+    }
+
+    // --- 5. Editor & Directory Rendering ---
+    function openScannerModal(existingCard = null) {
+      editingCardId = existingCard ? existingCard.id : null;
+      document.getElementById('editorTitle').textContent = existingCard ? 'Edit Card' : 'New Visiting Card';
+
+      document.getElementById('f_fullName').value = existingCard?.fullName || '';
+      document.getElementById('f_designation').value = existingCard?.designation || '';
+      document.getElementById('f_companyName').value = existingCard?.companyName || '';
+      document.getElementById('f_mobilePhone').value = existingCard?.mobilePhone || '';
+      document.getElementById('f_altPhone').value = existingCard?.altPhone || '';
+      document.getElementById('f_email').value = existingCard?.email || '';
+      document.getElementById('f_website').value = existingCard?.website || '';
+      document.getElementById('f_address').value = existingCard?.address || '';
+      document.getElementById('f_eventSource').value = existingCard?.eventSource || '';
+      document.getElementById('f_notes').value = existingCard?.notes || '';
+
+      currentFrontDataUrl = existingCard?.frontImage || null;
+      currentBackDataUrl = existingCard?.backImage || null;
+
+      updateImagePreview('front', currentFrontDataUrl);
+      updateImagePreview('back', currentBackDataUrl);
+
+      document.getElementById('editorModal').classList.remove('hidden');
+    }
+
+    function updateImagePreview(side, dataUrl) {
+      const img = document.getElementById(`${side}Preview`);
+      const ph = document.getElementById(`${side}Placeholder`);
+      if (dataUrl) {
+        img.src = dataUrl;
+        img.classList.remove('hidden');
+        ph.classList.add('hidden');
+      } else {
+        img.classList.add('hidden');
+        ph.classList.remove('hidden');
+      }
+    }
+
+    function closeEditorModal() {
+      document.getElementById('editorModal').classList.add('hidden');
+    }
+
+    async function saveCurrentCard() {
+      const fullName = document.getElementById('f_fullName').value.trim();
+      const companyName = document.getElementById('f_companyName').value.trim();
+      if (!fullName && !companyName) {
+        alert('Please enter at least a Full Name or Company Name.');
+        return;
+      }
+
+      const card = {
+        id: editingCardId || crypto.randomUUID(),
+        fullName,
+        designation: document.getElementById('f_designation').value.trim(),
+        companyName,
+        mobilePhone: document.getElementById('f_mobilePhone').value.trim(),
+        altPhone: document.getElementById('f_altPhone').value.trim(),
+        email: document.getElementById('f_email').value.trim(),
+        website: document.getElementById('f_website').value.trim(),
+        address: document.getElementById('f_address').value.trim(),
+        eventSource: document.getElementById('f_eventSource').value.trim(),
+        notes: document.getElementById('f_notes').value.trim(),
+        frontImage: currentFrontDataUrl,
+        backImage: currentBackDataUrl,
+        dateScanned: editingCardId ? (allCards.find(c => c.id === editingCardId)?.dateScanned || Date.now()) : Date.now()
+      };
+
+      await putCard(card);
+      closeEditorModal();
+      await loadAllCards();
+      if (openedCardId === card.id) openDetailModal(card.id);
+    }
+
+    function renderCards() {
+      const q = document.getElementById('searchInput').value.toLowerCase().trim();
+      const filtered = allCards.filter(c =>
+        !q ||
+        c.fullName.toLowerCase().includes(q) ||
+        c.companyName.toLowerCase().includes(q) ||
+        c.designation.toLowerCase().includes(q) ||
+        c.eventSource.toLowerCase().includes(q) ||
+        c.mobilePhone.includes(q)
+      );
+
+      const container = document.getElementById('cardsContainer');
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="text-center py-16 px-4">
+            <div class="w-16 h-16 bg-slate-200/70 text-slate-400 rounded-2xl mx-auto flex items-center justify-center mb-3">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+              </svg>
+            </div>
+            <h3 class="font-bold text-slate-700">No Cards Found</h3>
+            <p class="text-xs text-slate-400 mt-1">Tap <strong>Scan Card</strong> below to digitize your first business card.</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(c => `
+        <div onclick="openDetailModal('${c.id}')" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex items-center gap-3.5 active:scale-[0.99] transition cursor-pointer">
+          ${c.frontImage
+            ? `<img src="${c.frontImage}" class="w-16 h-11 object-cover rounded-lg border border-slate-200 shrink-0" />`
+            : `<div class="w-16 h-11 rounded-lg bg-blue-50 text-blue-600 font-bold flex items-center justify-center shrink-0">${(c.fullName || c.companyName || '?')[0].toUpperCase()}</div>`
+          }
+          <div class="min-w-0 flex-1">
+            <h3 class="font-bold text-slate-900 text-sm truncate">${escapeHTML(c.fullName || 'Unknown Name')}</h3>
+            <p class="text-xs text-slate-500 truncate">${escapeHTML([c.designation, c.companyName].filter(Boolean).join(' • '))}</p>
+            ${c.eventSource ? `<span class="inline-block mt-1 text-[10px] font-semibold bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full">Met at: ${escapeHTML(c.eventSource)}</span>` : ''}
+          </div>
+          <svg class="w-4 h-4 text-slate-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </div>
+      `).join('');
+    }
+
+    // --- 6. Detail Screen & Active Networking Actions ---
+    function openDetailModal(id) {
+      openedCardId = id;
+      const c = allCards.find(item => item.id === id);
+      if (!c) return;
+
+      const imagesHTML = (c.frontImage || c.backImage) ? `
+        <div class="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+          ${c.frontImage ? `<img src="${c.frontImage}" class="h-44 rounded-2xl border border-slate-200 object-contain bg-slate-50 shrink-0" />` : ''}
+          ${c.backImage ? `<img src="${c.backImage}" class="h-44 rounded-2xl border border-slate-200 object-contain bg-slate-50 shrink-0" />` : ''}
+        </div>` : '';
+
+      document.getElementById('detailBody').innerHTML = `
+        ${imagesHTML}
+        <div>
+          <h3 class="text-xl font-bold text-slate-900">${escapeHTML(c.fullName || c.companyName)}</h3>
+          <p class="text-sm text-slate-500">${escapeHTML([c.designation, c.companyName].filter(Boolean).join(' • '))}</p>
+          ${c.eventSource ? `<span class="inline-block mt-2 text-xs font-semibold bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full">Met at: ${escapeHTML(c.eventSource)}</span>` : ''}
+        </div>
+
+        <!-- 1-Tap Quick Actions -->
+        <div class="grid grid-cols-2 gap-2.5">
+          ${c.mobilePhone ? `
+            <button onclick="launchWhatsApp('${c.id}')" class="flex items-center justify-center gap-2 bg-emerald-600 text-white font-semibold text-xs py-3 px-4 rounded-xl shadow-sm">
+              <span>WhatsApp</span>
+            </button>
+            <a href="tel:${c.mobilePhone.replace(/[^\d+]/g, '')}" class="flex items-center justify-center gap-2 bg-slate-900 text-white font-semibold text-xs py-3 px-4 rounded-xl shadow-sm">
+              <span>Call Mobile</span>
+            </a>
+          ` : ''}
+          ${c.email ? `
+            <button onclick="launchEmail('${c.id}')" class="flex items-center justify-center gap-2 bg-blue-600 text-white font-semibold text-xs py-3 px-4 rounded-xl shadow-sm">
+              <span>1-Tap Email</span>
+            </button>
+          ` : ''}
+          <button onclick="downloadVCard('${c.id}')" class="flex items-center justify-center gap-2 bg-slate-100 text-slate-800 font-semibold text-xs py-3 px-4 rounded-xl border border-slate-200">
+            <span>Save to Contacts</span>
+          </button>
+        </div>
+
+        <!-- Follow-Up Calendar Reminders -->
+        <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70">
+          <p class="text-[11px] font-bold uppercase text-slate-400 mb-2">Calendar Follow-Up Reminder</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="downloadICS('${c.id}', 1)" class="bg-white border border-slate-200 text-slate-700 text-xs font-semibold py-2 px-3 rounded-xl">Tomorrow 10 AM</button>
+            <button onclick="downloadICS('${c.id}', 3)" class="bg-white border border-slate-200 text-slate-700 text-xs font-semibold py-2 px-3 rounded-xl">In 3 Days</button>
+          </div>
+        </div>
+
+        <!-- Contact Fields -->
+        <div class="space-y-2.5 text-sm border-t border-slate-100 pt-4">
+          ${c.mobilePhone ? `<div><span class="text-xs text-slate-400 block">Mobile</span><span class="font-medium">${escapeHTML(c.mobilePhone)}</span></div>` : ''}
+          ${c.altPhone ? `<div><span class="text-xs text-slate-400 block">Alt Phone</span><span class="font-medium">${escapeHTML(c.altPhone)}</span></div>` : ''}
+          ${c.email ? `<div><span class="text-xs text-slate-400 block">Email</span><span class="font-medium">${escapeHTML(c.email)}</span></div>` : ''}
+          ${c.website ? `<div><span class="text-xs text-slate-400 block">Website</span><span class="font-medium text-blue-600">${escapeHTML(c.website)}</span></div>` : ''}
+          ${c.address ? `<div><span class="text-xs text-slate-400 block">Address</span><span class="font-medium">${escapeHTML(c.address)}</span></div>` : ''}
+          ${c.notes ? `<div><span class="text-xs text-slate-400 block">Notes</span><span class="font-medium">${escapeHTML(c.notes)}</span></div>` : ''}
+        </div>
+      `;
+
+      document.getElementById('detailModal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+    }
+
+    function editOpenedCard() {
+      const c = allCards.find(item => item.id === openedCardId);
+      closeDetailModal();
+      if (c) openScannerModal(c);
+    }
+
+    async function deleteOpenedCard() {
+      if (!openedCardId) return;
+      if (confirm('Delete this visiting card?')) {
+        await removeCard(openedCardId);
+        closeDetailModal();
+        await loadAllCards();
+      }
+    }
+
+    function launchWhatsApp(id) {
+      const c = allCards.find(item => item.id === id);
+      if (!c || !c.mobilePhone) return;
+      const s = getSettings();
+      const digits = c.mobilePhone.replace(/\D/g, '');
+      const cleanCode = s.countryCode.replace(/\D/g, '');
+      const formatted = digits.length === 10 ? `${cleanCode}${digits}` : digits;
+      const text = encodeURIComponent(s.waTemplate.replace(/\{Name\}/g, c.fullName || 'there'));
+      window.open(`https://wa.me/${formatted}?text=${text}`, '_blank');
+    }
+
+    function launchEmail(id) {
+      const c = allCards.find(item => item.id === id);
+      if (!c || !c.email) return;
+      const s = getSettings();
+      const name = c.fullName || 'there';
+      const subject = encodeURIComponent(s.emailSubject.replace(/\{Name\}/g, name));
+      const body = encodeURIComponent(s.emailBody.replace(/\{Name\}/g, name));
+      window.location.href = `mailto:${c.email}?subject=${subject}&body=${body}`;
+    }
+
+    function downloadVCard(id) {
+      const c = allCards.find(item => item.id === id);
+      if (!c) return;
+      const parts = (c.fullName || '').split(' ');
+      const first = parts[0] || '';
+      const last = parts.slice(1).join(' ');
+      const vcf = [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        `N:${last};${first};;;`,
+        `FN:${c.fullName || c.companyName}`,
+        c.companyName ? `ORG:${c.companyName}` : '',
+        c.designation ? `TITLE:${c.designation}` : '',
+        c.mobilePhone ? `TEL;TYPE=CELL:${c.mobilePhone}` : '',
+        c.altPhone ? `TEL;TYPE=WORK:${c.altPhone}` : '',
+        c.email ? `EMAIL;TYPE=WORK:${c.email}` : '',
+        c.website ? `URL:${c.website}` : '',
+        c.address ? `ADR;TYPE=WORK:;;${c.address.replace(/\n/g, ', ')};;;;` : '',
+        (c.eventSource || c.notes) ? `NOTE:Met at: ${c.eventSource} ${c.notes}` : '',
+        'END:VCARD'
+      ].filter(Boolean).join('\r\n');
+
+      triggerDownload(vcf, `${(c.fullName || c.companyName || 'contact').replace(/\s+/g, '_')}.vcf`, 'text/vcard');
+    }
+
+    function downloadICS(id, daysAhead) {
+      const c = allCards.find(item => item.id === id);
+      if (!c) return;
+      const start = new Date();
+      start.setDate(start.getDate() + daysAhead);
+      start.setHours(10, 0, 0, 0);
+      const end = new Date(start.getTime() + 30 * 60000);
+
+      const fmt = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+      const summary = `Follow Up: ${c.fullName || c.companyName}`;
+      const desc = [c.designation, c.companyName, c.mobilePhone, c.eventSource ? `Met at: ${c.eventSource}` : ''].filter(Boolean).join(' | ');
+
+      const ics = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'BEGIN:VEVENT',
+        `DTSTART:${fmt(start)}`,
+        `DTEND:${fmt(end)}`,
+        `SUMMARY:${summary}`,
+        `DESCRIPTION:${desc}`,
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].join('\r\n');
+
+      triggerDownload(ics, `FollowUp_${(c.fullName || 'Card').replace(/\s+/g, '_')}.ics`, 'text/calendar');
+    }
+
+    function exportCSV() {
+      if (!allCards.length) {
+        alert('No cards to export yet.');
+        return;
+      }
+      const headers = ['Full Name', 'Designation', 'Company', 'Mobile Phone', 'Alt Phone', 'Email', 'Website', 'Address', 'Event/Source', 'Notes', 'Date Scanned'];
+      const rows = allCards.map(c => [
+        c.fullName, c.designation, c.companyName, c.mobilePhone, c.altPhone,
+        c.email, c.website, c.address, c.eventSource, c.notes,
+        new Date(c.dateScanned).toISOString()
+      ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
+
+      const csv = [headers.join(','), ...rows].join('\n');
+      triggerDownload(csv, 'CardVault_Contacts.csv', 'text/csv');
+    }
+
+    function triggerDownload(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHTML(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    // Boot
+    initDB().then(loadAllCards);
+  </script>
+</body>
+</html>
