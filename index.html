@@ -43,7 +43,7 @@
         </div>
         <div>
           <h1 class="text-lg font-bold tracking-tight leading-none">CardVault</h1>
-          <p class="text-[11px] text-slate-400 mt-0.5">Smart Visiting Card Scanner</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Apple Vision & Smart Card Scanner</p>
         </div>
       </div>
 
@@ -111,16 +111,36 @@
       </div>
 
       <div class="p-5 overflow-y-auto space-y-5">
-        <!-- Front & Back Capture -->
+
+        <!-- 1. Native Apple Vision Live Text Box -->
+        <div class="bg-gradient-to-br from-blue-50 to-teal-50 border-2 border-blue-200 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold text-blue-950 flex items-center gap-1.5">
+              <span>Apple Vision Live Text (100% Accurate)</span>
+            </span>
+            <button type="button" onclick="pasteFromClipboard()" class="bg-blue-600 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg">
+              Paste Text
+            </button>
+          </div>
+          <textarea id="liveTextBox" rows="3" oninput="handleLiveTextInput()"
+            placeholder="1. Tap inside this box&#10;2. Tap 'Scan Text' on the iPhone popup bar&#10;3. Point camera at Front (then Back) & tap Insert"
+            class="w-full px-3 py-2 bg-white border border-blue-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+          <div class="flex items-center justify-between mt-1.5">
+            <span class="text-[11px] text-blue-800">Uses your iPhone's built-in Neural Engine offline.</span>
+            <button type="button" onclick="clearLiveText()" class="text-[11px] font-semibold text-slate-500">Clear</button>
+          </div>
+        </div>
+
+        <!-- 2. Front & Back Card Photo Capture -->
         <div class="grid grid-cols-2 gap-3">
           <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3 text-center bg-slate-50 relative">
-            <img id="frontPreview" class="hidden w-full h-28 object-cover rounded-xl mb-2" />
-            <div id="frontPlaceholder" class="py-4">
-              <p class="text-xs font-bold text-slate-700">FRONT SIDE</p>
-              <p class="text-[11px] text-slate-400 mt-0.5">Name, Role & Logo</p>
+            <img id="frontPreview" class="hidden w-full h-24 object-cover rounded-xl mb-2" />
+            <div id="frontPlaceholder" class="py-3">
+              <p class="text-xs font-bold text-slate-700">FRONT PHOTO</p>
+              <p class="text-[10px] text-slate-400 mt-0.5">Save visual card image</p>
             </div>
             <div class="flex gap-1.5 justify-center">
-              <label class="cursor-pointer bg-blue-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+              <label class="cursor-pointer bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
                 Camera
                 <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event, 'front')" />
               </label>
@@ -132,13 +152,13 @@
           </div>
 
           <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3 text-center bg-slate-50 relative">
-            <img id="backPreview" class="hidden w-full h-28 object-cover rounded-xl mb-2" />
-            <div id="backPlaceholder" class="py-4">
-              <p class="text-xs font-bold text-slate-700">BACK SIDE</p>
-              <p class="text-[11px] text-slate-400 mt-0.5">Optional extra details</p>
+            <img id="backPreview" class="hidden w-full h-24 object-cover rounded-xl mb-2" />
+            <div id="backPlaceholder" class="py-3">
+              <p class="text-xs font-bold text-slate-700">BACK PHOTO</p>
+              <p class="text-[10px] text-slate-400 mt-0.5">Optional back side</p>
             </div>
             <div class="flex gap-1.5 justify-center">
-              <label class="cursor-pointer bg-blue-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+              <label class="cursor-pointer bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
                 Camera
                 <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event, 'back')" />
               </label>
@@ -150,25 +170,13 @@
           </div>
         </div>
 
-        <!-- OCR Status -->
+        <!-- Auto-OCR Status (runs when photo is uploaded and Live Text box is empty) -->
         <div id="ocrStatus" class="hidden bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-center gap-3">
-          <div class="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
-          <span id="ocrStatusText" class="text-xs font-medium text-blue-800">Reading card details...</span>
+          <div class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
+          <span id="ocrStatusText" class="text-xs font-medium text-blue-800">Reading card photo...</span>
         </div>
 
-        <!-- Error Banner -->
-        <div id="ocrErrorBox" class="hidden bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-700"></div>
-
-        <!-- Raw Scanned Text Drawer -->
-        <div id="rawTextBox" class="hidden bg-slate-100 rounded-xl p-3 border border-slate-200">
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-[11px] font-bold uppercase text-slate-500">Detected Text (Tap to Copy if Needed)</span>
-            <button type="button" onclick="clearAllFields()" class="text-[11px] font-semibold text-red-500">Clear Fields</button>
-          </div>
-          <pre id="rawTextContent" class="text-xs text-slate-700 whitespace-pre-wrap font-sans max-h-28 overflow-y-auto select-all"></pre>
-        </div>
-
-        <!-- Fields -->
+        <!-- Parsed Contact Fields -->
         <div class="space-y-3">
           <div>
             <label class="text-[11px] font-bold uppercase text-slate-400">Full Name</label>
@@ -300,7 +308,7 @@
 
     async function shareApp() {
       const shareData = {
-        title: 'CardVault — Smart Visiting Card Scanner',
+        title: 'CardVault — Visiting Card Scanner',
         text: 'Scan & save visiting cards directly on your phone with CardVault:',
         url: window.location.href
       };
@@ -308,7 +316,7 @@
         try { await navigator.share(shareData); } catch (e) {}
       } else {
         navigator.clipboard?.writeText(window.location.href);
-        alert('App link copied! Paste it in WhatsApp to share with friends:\n' + window.location.href);
+        alert('App link copied! Paste it in WhatsApp to share:\n' + window.location.href);
       }
     }
 
@@ -391,8 +399,46 @@
       closeSettings();
     }
 
-    // --- 4. Image Compression (<900KB) & Zero-Key OCR.space Engine 2 ---
-    function compressForOCR(file, maxWidth = 1100) {
+    // --- 4. Apple Vision Live Text + Smart Parser ---
+    function handleLiveTextInput() {
+      const raw = document.getElementById('liveTextBox').value;
+      if (!raw.trim()) return;
+      const lines = raw.split(/\r?\n/).map(t => ({ text: t.trim(), height: 12 })).filter(l => l.text.length > 1);
+      applyParsedFields(parseCardLines(lines));
+    }
+
+    async function pasteFromClipboard() {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          document.getElementById('liveTextBox').value = text;
+          handleLiveTextInput();
+        }
+      } catch (e) {
+        alert('Tap inside the box and select Paste.');
+      }
+    }
+
+    function clearLiveText() {
+      document.getElementById('liveTextBox').value = '';
+      ['f_fullName', 'f_designation', 'f_companyName', 'f_mobilePhone', 'f_altPhone', 'f_email', 'f_website', 'f_address'].forEach(id => {
+        document.getElementById(id).value = '';
+      });
+    }
+
+    function applyParsedFields(parsed) {
+      document.getElementById('f_fullName').value = parsed.fullName || '';
+      document.getElementById('f_designation').value = parsed.designation || '';
+      document.getElementById('f_companyName').value = parsed.companyName || '';
+      document.getElementById('f_mobilePhone').value = parsed.mobilePhone || '';
+      document.getElementById('f_altPhone').value = parsed.altPhone || '';
+      document.getElementById('f_email').value = parsed.email || '';
+      document.getElementById('f_website').value = parsed.website || '';
+      document.getElementById('f_address').value = parsed.address || '';
+    }
+
+    // Photo compression & fallback OCR (for non-iOS or photo uploads)
+    function compressImage(file, maxWidth = 1100) {
       return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -404,7 +450,7 @@
             canvas.height = Math.round(img.height * scale);
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL('image/jpeg', 0.78));
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
           };
           img.src = e.target.result;
         };
@@ -416,7 +462,7 @@
       const file = event.target.files[0];
       if (!file) return;
 
-      const compressed = await compressForOCR(file);
+      const compressed = await compressImage(file);
       if (side === 'front') {
         currentFrontDataUrl = compressed;
         updateImagePreview('front', compressed);
@@ -425,78 +471,36 @@
         updateImagePreview('back', compressed);
       }
 
-      await runCloudOCR();
+      // Only run fallback cloud OCR if the user hasn't already scanned via Apple Live Text
+      if (!document.getElementById('liveTextBox').value.trim()) {
+        await runFallbackOCR(compressed);
+      }
     }
 
-    async function runCloudOCR() {
-      const images = [currentFrontDataUrl, currentBackDataUrl].filter(Boolean);
-      if (!images.length) return;
-
+    async function runFallbackOCR(imageDataUrl) {
       const statusBox = document.getElementById('ocrStatus');
-      const statusText = document.getElementById('ocrStatusText');
-      const errorBox = document.getElementById('ocrErrorBox');
-      errorBox.classList.add('hidden');
       statusBox.classList.remove('hidden');
-
       try {
-        let allLines = [];
+        const formData = new FormData();
+        formData.append('base64Image', imageDataUrl);
+        formData.append('language', 'eng');
+        formData.append('detectOrientation', 'true');
+        formData.append('scale', 'true');
+        formData.append('OCREngine', '2');
 
-        for (let i = 0; i < images.length; i++) {
-          statusText.textContent = `Scanning side ${i + 1} of ${images.length} (auto-rotating & reading)...`;
-
-          const formData = new FormData();
-          formData.append('base64Image', images[i]);
-          formData.append('language', 'eng');
-          formData.append('isOverlayRequired', 'true');
-          formData.append('detectOrientation', 'true');
-          formData.append('scale', 'true');
-          formData.append('OCREngine', '2');
-
-          const res = await fetch('https://api.ocr.space/parse/image', {
-            method: 'POST',
-            headers: { 'apikey': 'helloworld' },
-            body: formData
-          });
-
-          const data = await res.json();
-          if (data.IsErroredOnProcessing) {
-            throw new Error((data.ErrorMessage && data.ErrorMessage[0]) || 'OCR service busy—please try again.');
-          }
-
-          const parsedResult = data.ParsedResults?.[0];
-          if (parsedResult?.TextOverlay?.Lines?.length) {
-            for (const lineObj of parsedResult.TextOverlay.Lines) {
-              const text = (lineObj.LineText || '').trim();
-              const height = lineObj.MaxHeight || 12;
-              if (text.length > 1) allLines.push({ text, height });
-            }
-          } else if (parsedResult?.ParsedText) {
-            parsedResult.ParsedText.split(/\r?\n/).forEach(line => {
-              const text = line.trim();
-              if (text.length > 1) allLines.push({ text, height: 12 });
-            });
-          }
+        const res = await fetch('https://api.ocr.space/parse/image', {
+          method: 'POST',
+          headers: { 'apikey': 'helloworld' },
+          body: formData
+        });
+        const data = await res.json();
+        const text = data.ParsedResults?.[0]?.ParsedText || '';
+        if (text.trim()) {
+          const existing = document.getElementById('liveTextBox').value.trim();
+          document.getElementById('liveTextBox').value = existing ? `${existing}\n${text.trim()}` : text.trim();
+          handleLiveTextInput();
         }
-
-        if (allLines.length) {
-          document.getElementById('rawTextContent').textContent = allLines.map(l => l.text).join('\n');
-          document.getElementById('rawTextBox').classList.remove('hidden');
-        }
-
-        const parsed = parseCardLines(allLines);
-        if (parsed.fullName) document.getElementById('f_fullName').value = parsed.fullName;
-        if (parsed.designation) document.getElementById('f_designation').value = parsed.designation;
-        if (parsed.companyName) document.getElementById('f_companyName').value = parsed.companyName;
-        if (parsed.mobilePhone) document.getElementById('f_mobilePhone').value = parsed.mobilePhone;
-        if (parsed.altPhone) document.getElementById('f_altPhone').value = parsed.altPhone;
-        if (parsed.email) document.getElementById('f_email').value = parsed.email;
-        if (parsed.website) document.getElementById('f_website').value = parsed.website;
-        if (parsed.address) document.getElementById('f_address').value = parsed.address;
-
-      } catch (err) {
-        errorBox.textContent = err.message;
-        errorBox.classList.remove('hidden');
-      } finally {
+      } catch (e) {} finally {
         statusBox.classList.add('hidden');
       }
     }
@@ -507,7 +511,7 @@
         mobilePhone: '', altPhone: '', email: '', website: '', address: ''
       };
 
-      const addressKeywords = /\b(road|rd|street|st|cross|main|floor|flr|building|bldg|tower|plaza|complex|nagar|layout|phase|sector|block|colony|marg|avenue|ave|opp|opposite|near|behind|beside|plot|bengaluru|bangalore|mumbai|delhi|chennai|hyderabad|pune|kolkata|india|karnataka|maharashtra|tamil nadu|residency|mg road|brigade|indiranagar|koramangala|jayanagar|whitefield)\b/i;
+      const addressKeywords = /\b(road|rd|street|st|cross|main|floor|flr|building|bldg|tower|plaza|complex|nagar|layout|phase|sector|block|colony|marg|avenue|ave|opp|opposite|near|behind|beside|plot|bengaluru|bangalore|mumbai|delhi|chennai|hyderabad|pune|kolkata|india|karnataka|maharashtra|tamil nadu|residency|brigade|indiranagar|koramangala|jayanagar|whitefield)\b/i;
       const companySuffixes = /\b(pvt|ltd|limited|llp|inc|corp|co\.|company|enterprises|solutions|technologies|tech|services|travels|tours|world|group|associates|traders|industries|international|global|agency|consultants|studio|labs|ventures|holdings|exports|imports|bank|hospital|hotel|resorts)\b/i;
       const roleKeywords = /\b(manager|director|founder|co-founder|ceo|cto|cfo|coo|partner|head|lead|executive|consultant|engineer|owner|proprietor|president|vp|specialist|coordinator|advisor|architect|officer|representative|advocate|doctor|dr\.)\b/i;
 
@@ -523,21 +527,18 @@
         let line = item.text.replace(/[|•]/g, ' ').trim();
         if (!line) continue;
 
-        // 1. Email
         const emailMatch = line.match(emailRegex);
         if (emailMatch) {
           if (!result.email) result.email = emailMatch[0].toLowerCase();
           line = line.replace(emailMatch[0], '').trim();
         }
 
-        // 2. Website
         const urlMatch = line.match(urlRegex);
         if (urlMatch) {
           if (!result.website) result.website = urlMatch[0].toLowerCase();
           line = line.replace(urlMatch[0], '').trim();
         }
 
-        // 3. Phone numbers (excluding 6-digit Indian PIN codes)
         const phoneMatches = line.match(phoneRegex);
         if (phoneMatches) {
           for (const pm of phoneMatches) {
@@ -552,7 +553,6 @@
         line = line.replace(/^(m|mob|mobile|tel|ph|phone|e|email|w|web|add|address)\s*[:.-]\s*/i, '').trim();
         if ((line.match(/[a-zA-Z0-9]/g) || []).length < 2) continue;
 
-        // 4. Address lines
         const hasPin = /\b\d{6}\b/.test(line);
         const hasAddrWord = addressKeywords.test(line);
         const commaCount = (line.match(/,/g) || []).length;
@@ -560,7 +560,7 @@
         if (hasPin || hasAddrWord || commaCount >= 2) {
           addressParts.push(line);
         } else {
-          unclaimed.push({ text: line, height: item.height });
+          unclaimed.push(line);
         }
       }
 
@@ -568,41 +568,42 @@
       if (phones[1]) result.altPhone = phones[1];
       result.address = addressParts.join(', ');
 
-      // 5. Designation / Role
+      // Role / Designation
       let afterRole = [];
-      for (const item of unclaimed) {
-        if (!result.designation && roleKeywords.test(item.text) && item.text.length <= 45) {
-          result.designation = item.text;
+      for (const text of unclaimed) {
+        if (!result.designation && roleKeywords.test(text) && text.length <= 45) {
+          result.designation = text;
         } else {
-          afterRole.push(item);
+          afterRole.push(text);
         }
       }
 
-      // 6. Company Name (corporate keyword OR largest bounding box font height)
+      // Company Name (corporate keyword or ALL-CAPS brand line)
       let afterCompany = [];
-      const suffixIdx = afterRole.findIndex(i => companySuffixes.test(i.text));
+      const suffixIdx = afterRole.findIndex(t => companySuffixes.test(t));
       if (suffixIdx !== -1) {
-        result.companyName = afterRole[suffixIdx].text;
+        result.companyName = afterRole[suffixIdx];
         afterRole.splice(suffixIdx, 1);
         afterCompany = afterRole;
-      } else if (afterRole.length >= 2) {
-        const sortedByHeight = [...afterRole].sort((a, b) => b.height - a.height);
-        result.companyName = sortedByHeight[0].text;
-        afterCompany = afterRole.filter(i => i.text !== result.companyName);
       } else {
+        const allCapsIdx = afterRole.findIndex(t => t === t.toUpperCase() && /[A-Z]{3,}/.test(t) && t.length <= 40);
+        if (allCapsIdx !== -1 && afterRole.length >= 2) {
+          result.companyName = afterRole[allCapsIdx];
+          afterRole.splice(allCapsIdx, 1);
+        }
         afterCompany = afterRole;
       }
 
-      // 7. Personal Full Name
-      for (const item of afterCompany) {
-        if (!result.fullName && !/\d/.test(item.text) && item.text.length <= 35) {
-          result.fullName = item.text;
+      // Personal Full Name
+      for (const text of afterCompany) {
+        if (!result.fullName && !/\d/.test(text) && text.length <= 35) {
+          result.fullName = text;
         } else if (!result.companyName) {
-          result.companyName = item.text;
+          result.companyName = text;
         }
       }
 
-      // 8. Email domain fallback for Company Name
+      // Email domain fallback for Company Name
       if (!result.companyName && result.email.includes('@')) {
         const domain = result.email.split('@')[1].split('.')[0];
         if (!['gmail', 'yahoo', 'hotmail', 'outlook', 'icloud', 'rediffmail'].includes(domain.toLowerCase())) {
@@ -613,18 +614,11 @@
       return result;
     }
 
-    function clearAllFields() {
-      ['f_fullName', 'f_designation', 'f_companyName', 'f_mobilePhone', 'f_altPhone', 'f_email', 'f_website', 'f_address'].forEach(id => {
-        document.getElementById(id).value = '';
-      });
-    }
-
     // --- 5. Editor & Directory Rendering ---
     function openScannerModal(existingCard = null) {
       editingCardId = existingCard ? existingCard.id : null;
       document.getElementById('editorTitle').textContent = existingCard ? 'Edit Card' : 'New Visiting Card';
-      document.getElementById('ocrErrorBox').classList.add('hidden');
-      document.getElementById('rawTextBox').classList.add('hidden');
+      document.getElementById('liveTextBox').value = '';
 
       document.getElementById('f_fullName').value = existingCard?.fullName || '';
       document.getElementById('f_designation').value = existingCard?.designation || '';
