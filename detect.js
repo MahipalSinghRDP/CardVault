@@ -11,6 +11,7 @@
     }
     const row = w * 3;
     for (let y = 0, o = 0; y < h; y++) { const u = y ? row : 0, v = y < h - 1 ? row : 0; for (let x = 0; x < row; x++, o++) s[o] = (t1[o - u] + t1[o] + t1[o + v]) / 3; }
+    const EDGE = 36;
     const diff = (a, b) => Math.abs(s[a] - s[b]) + Math.abs(s[a + 1] - s[b + 1]) + Math.abs(s[a + 2] - s[b + 2]);
 
     // Candidate lines: across = mostly vertical lines (x at mid-height, slope), else mostly horizontal.
@@ -19,7 +20,7 @@
       const A = across ? w : h, B = across ? h : w, off = 20, votes = new Float32Array((A + off * 2) * SL);
       for (let b = 1; b < B - 1; b++) for (let a = 1; a < A - 1; a++) {
         const p = (across ? b * w + a : a * w + b) * 3, st = (across ? 1 : w) * 3, sd = (across ? w : 1) * 3;
-        const g = diff(p - st, p + st); if (g < 36) continue;
+        const g = diff(p - st, p + st); if (g < 26) continue;
         if (g < diff(p - sd, p + sd)) continue;
         const v = Math.min(g, 160);
         for (let k = 0; k < SL; k++) { const at = Math.round(a - (k - 6) * STEP * (b - B / 2)) + off; if (at >= 0 && at < A + off * 2) votes[at * SL + k] += v; }
@@ -37,16 +38,19 @@
     const meet = (v, z) => { // x = v.at + v.sl*(y-h/2); y = z.at + z.sl*(x-w/2)
       const y = (z.at + z.sl * (v.at - v.sl * h / 2 - w / 2)) / (1 - z.sl * v.sl); return [v.at + v.sl * (y - h / 2), y];
     };
-    /** Share of the side where the colour changes from inside to outside. */
+    const lum = p => s[p] + s[p + 1] + s[p + 2];
+    /** How clearly a side separates card from table. A true edge is lighter (or darker) on the same side all along;
+        a line drawn through printed text flips back and forth, so it scores low. */
     function side(a, b, from, to, N = 26) {
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L; let hit = 0, seen = 0;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L; let up = 0, down = 0, tint = 0, seen = 0;
       for (let i = 0; i < N; i++) {
         const t = from + (to - from) * (i + .5) / N, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
         const X = Math.round(x + nx * 2.5), Y = Math.round(y + ny * 2.5), U = Math.round(x - nx * 2.5), W = Math.round(y - ny * 2.5);
         if (X < 0 || Y < 0 || X >= w || Y >= h || U < 0 || W < 0 || U >= w || W >= h) continue;
-        seen++; if (diff((Y * w + X) * 3, (W * w + U) * 3) > 60) hit++;
+        seen++; const o = (Y * w + X) * 3, n = (W * w + U) * 3, d = lum(n) - lum(o);
+        if (d > EDGE) up++; else if (d < -EDGE) down++; else if (diff(o, n) > EDGE * 1.5) tint++;
       }
-      return seen < N * .6 ? 0 : hit / seen;
+      return seen < N * .6 ? 0 : Math.max(0, Math.max(up, down) - Math.min(up, down) * .6 + tint * .8) / seen;
     }
     let best = null;
     for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {

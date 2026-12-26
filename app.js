@@ -162,38 +162,40 @@ async function scan(sides) {
   let stream = null, open = true, manual = false;
   const close = () => { open = false; };
   $('cam').classList.remove('blocked', 'found', 'flash'); $('camThumb').hidden = true; steps(sides[0]);
-  $('camNo').hidden = true; video.hidden = over.hidden = false; vis('camLight', false); vis('camManual', false); vis('camSkip', false);
+  $('camNo').hidden = true; video.hidden = over.hidden = false; vis('camLight', false); vis('camManual', true); vis('camSkip', false); $('camManual').disabled = true;
+  const away = () => { if (document.hidden) open = false; }; document.addEventListener('visibilitychange', away); // never leave the camera on in the background
   $('camCancel').onclick = $('camSkip').onclick = $('cam').onclose = close; $('camManual').onclick = () => { manual = true; };
   say('Opening the camera…'); $('cam').showModal();
   try {
     // Allowing the camera can reload the page once, so the card in progress is kept first.
     if (inClaude) await put('kv', 'draft', { ...draft, dirty: true }).catch(() => {});
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-    const track = stream.getVideoTracks()[0]; video.srcObject = stream; await video.play().catch(() => {});
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 24, max: 30 } } });
+    const track = stream.getVideoTracks()[0]; video.srcObject = stream; await video.play().catch(() => {}); $('camManual').disabled = false;
     track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
     if (track.getCapabilities?.().torch) { let on = false; vis('camLight', true); $('camLight').onclick = () => { on = !on; track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {}); $('camLight').setAttribute('aria-pressed', on); }; }
     const outline = (q, steady) => {
-      const r = devicePixelRatio || 1, W = over.clientWidth, H = over.clientHeight; over.width = W * r; over.height = H * r; $('cam').classList.toggle('found', !!q); if (!q) return;
+      const r = Math.min(2, devicePixelRatio || 1), W = over.clientWidth, H = over.clientHeight; if (over.width !== Math.round(W * r) || over.height !== Math.round(H * r)) { over.width = Math.round(W * r); over.height = Math.round(H * r); }
+      over.getContext('2d').setTransform(1, 0, 0, 1, 0, 0); over.getContext('2d').clearRect(0, 0, over.width, over.height); $('cam').classList.toggle('found', !!q); if (!q) return;
       const k = Math.max(W / video.videoWidth, H / video.videoHeight), w = video.videoWidth * k, h = video.videoHeight * k, c = over.getContext('2d'); c.scale(r, r); c.translate((W - w) / 2, (H - h) / 2);
       c.beginPath(); q.forEach(([x, y], i) => i ? c.lineTo(x * w, y * h) : c.moveTo(x * w, y * h)); c.closePath(); c.fillStyle = steady ? '#58efa638' : '#43e3f322'; c.fill(); c.strokeStyle = steady ? '#58efa6' : '#43e3f3'; c.lineWidth = 5; c.lineJoin = 'round'; c.stroke();
     };
     let first = null;
     for (const side of sides) {
-      const back = side === 'back' && sides.length > 1; let last = null, still = 0, lost = 0, moved = !back, since = Date.now(); manual = false;
-      vis('camManual', false); vis('camSkip', back); steps(side);
+      const back = side === 'back' && sides.length > 1; let last = null, still = 0, moved = !back && true, spent = 0; const since = Date.now(); manual = false;
+      vis('camSkip', back); steps(side);
       while (open) {
-        await wait(12); if (!video.videoWidth) continue;
-        const s = small(video), f = findQuad(s.d, s.W, s.H), q = f && f.score > 1.05 ? f.q : null;
-        if (Date.now() - since > 4500) vis('camManual', true);
-        if (manual) { const c = grab(video); got[side] = { c, q }; first = q && print(s, q); break; }
+        await wait(moved ? Math.max(90, spent * 3) : 260); if (!video.videoWidth || document.hidden) continue;
+        if (Date.now() - since > 25000 && !manual) { outline(null); say('Tap the button to take the photo'); await wait(200); continue; } // stop looking, so the phone stays cool
+        const t0 = performance.now();
+        const s = small(video), f = findQuad(s.d, s.W, s.H), q = f && f.score > 1.05 ? f.q : null; spent = performance.now() - t0;
+        if (video.paused) video.play().catch(() => {});
+        if (manual) { const c = grab(video); got[side] = { c, q, p: q && print(s, q) }; first = got[side].p; break; }
         const p = q && print(s, q);
-        if (!q) lost++;
         if (back && !moved) { // wait until the card has really been turned over
-          const same = p && first ? alike(p, first) : 0;
-          if ((q && first && same < .8) || (lost > 1 && q && same < .93) || (!first && lost > 1)) moved = true;
-          else { say(lost > 1 ? 'Now show the back side' : 'Front done. Turn the card over', true); outline(null); last = null; continue; }
+          if (p && first && alike(p, first) < .75) moved = true; // clearly a different side
+          else { say('Turn the card over, then tap the button', true); outline(null); last = null; continue; }
         }
-        if (!q) { still = 0; last = null; outline(null); say(side === 'front' ? 'Point at the front of the card' : 'Point at the back of the card'); continue; }
+        if (!q) { still = 0; last = null; outline(null); say(side === 'front' ? 'Front: hold steady or tap the button' : 'Back: hold steady or tap the button'); continue; }
         const shift = last ? Math.max(...q.map((a, i) => Math.hypot(a[0] - last[i][0], a[1] - last[i][1]))) : 1; last = q;
         const size = Math.max(Math.hypot((q[1][0] - q[0][0]) * s.W, (q[1][1] - q[0][1]) * s.H) / s.W, Math.hypot((q[3][0] - q[0][0]) * s.W, (q[3][1] - q[0][1]) * s.H) / s.H);
         if (size < .38) { still = 0; outline(q); say('Move a little closer'); continue; }
@@ -206,13 +208,13 @@ async function scan(sides) {
           if (i < 1) await wait(50);
         }
         if (!best || (back && first && alike(best.p, first) > .96)) { still = 0; continue; }
-        got[side] = { c: best.c, q: best.q }; first = best.p; outline(best.q, true); try { navigator.vibrate?.(60); } catch {}
+        got[side] = { c: best.c, q: best.q, p: best.p }; first = best.p; outline(best.q, true); try { navigator.vibrate?.(60); } catch {}
         break;
       }
       if (!open) break;
-      steps(sides[sides.indexOf(side) + 1]); $('cam').classList.remove('flash'); void $('cam').offsetWidth; $('cam').classList.add('flash');
+      steps(sides[sides.indexOf(side) + 1]); $('cam').classList.remove('flash'); void $('cam').offsetWidth; $('cam').classList.add('flash'); setTimeout(() => $('cam').classList.remove('flash'), 320);
       if (side === 'front' && sides.length > 1) { const { c, q } = got.front, xs = (q || [[0, 0], [1, 1]]).map(p => p[0]), ys = (q || [[0, 0], [1, 1]]).map(p => p[1]), x = Math.min(...xs) * c.width, y = Math.min(...ys) * c.height, w = Math.max(...xs) * c.width - x, h = Math.max(...ys) * c.height - y, t = document.createElement('canvas'); t.width = 208; t.height = 208 * h / w; t.getContext('2d').drawImage(c, x, y, w, h, 0, 0, t.width, t.height); $('camThumb').src = t.toDataURL('image/jpeg', .8); $('camThumb').hidden = false; }
-      say(side === 'front' && sides.length > 1 ? 'Front done. Turn the card over' : 'Done', true); await wait(sides.indexOf(side) < sides.length - 1 ? 60 : 250);
+      say(side === 'front' && sides.length > 1 ? 'Front saved. Now the back' : 'Done', true); await wait(sides.indexOf(side) < sides.length - 1 ? 60 : 250);
     }
   } catch (e) {
     console.warn('camera:', e?.name || e);
@@ -221,8 +223,10 @@ async function scan(sides) {
       await new Promise(done => { $('camCancel').onclick = $('cam').onclose = done; $('camFile').onchange = async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) try { got[sides[0]] = await fromFile(f); } catch { toast('This photo could not be opened'); } done(); }; });
     }
   }
+  document.removeEventListener('visibilitychange', away);
   stream?.getTracks().forEach(t => t.stop()); video.srcObject = null; $('cam').onclose = null; if ($('cam').open) $('cam').close();
-  for (const x of Object.keys(got)) if (got[x]?.c) got[x] = both(got[x].c, got[x].q); // the slow cutting happens once scanning is over
+  if (got.front?.p && got.back?.p && alike(got.front.p, got.back.p) > .92) toast('Both photos look like the same side. Retake the back if needed.', null, null, 6000);
+  for (const x of Object.keys(got)) if (got[x]?.c) { const c = got[x].c; got[x] = both(c, got[x].q); c.width = c.height = 0; } // the slow cutting happens once scanning is over
   return got;
 }
 
@@ -275,9 +279,9 @@ const badKey = async r => r.status === 401 || r.status === 403 || (r.status === 
 async function gemini(photos, signal) {
   if (!navigator.onLine) throw { code: 'offline' };
   const body = JSON.stringify({ contents: [{ role: 'user', parts: [...photos.map(p => ({ inline_data: { mime_type: 'image/jpeg', data: p.split(',')[1] } })), { text: PROMPT }] }], generationConfig: { responseMimeType: 'application/json' } });
-  let last = 'upstream_error';
+  let last = 'upstream_error'; const began = Date.now();
   for (const m of MODELS) {
-    const slow = AbortSignal.timeout ? AbortSignal.timeout(45000) : null, stopAll = new AbortController(), halt = () => stopAll.abort();
+    const slow = AbortSignal.timeout ? AbortSignal.timeout(20000) : null, stopAll = new AbortController(), halt = () => stopAll.abort();
     signal.addEventListener('abort', halt); slow?.addEventListener('abort', halt);
     try {
       const res = await fetch(`${GEMINI}/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiKey }, body, signal: stopAll.signal });
@@ -293,6 +297,7 @@ async function gemini(photos, signal) {
       if (e instanceof TypeError) throw { code: 'offline' };
       last = 'upstream_error';
     } finally { signal.removeEventListener('abort', halt); }
+    if (Date.now() - began > 40000) break; // never leave the user waiting
   }
   throw { code: last };
 }
@@ -429,12 +434,12 @@ async function editor(card, restored) {
   screen = () => cancel();
   const cancel = async () => { if (!draft?.dirty || await ask('Discard changes?', 'These details have not been saved.', 'Discard')) closeEditor(); };
   head(draft.isNew ? 'New card' : 'Edit card', ['Cancel', 'Cancel', cancel], [['Save card', 'Save', save]], 'save');
-  $('saveBtn').onclick = save;
+  $('saveBtn').onclick = () => toRead() ? readAll(false) : save();
   const field = ([k, l, t]) => `<label>${l}${t === 'area' ? `<textarea id="f-${k}"></textarea>` : `<input id="f-${k}" type="${t === 'url' ? 'text' : t}" inputmode="${t}" autocomplete="off" ${t === 'text' ? 'autocapitalize="words"' : 'autocapitalize="none"'}>`}</label>`;
   $('view').innerHTML = `
     <div class="stage" id="stage"><div class="slots">${['front', 'back'].map(s => `<div><div class="shot" id="shot-${s}"></div>
       <div class="tools"><button id="cam-${s}" aria-label="Scan the ${s}">${I.scan}</button><label class="btn" aria-label="Choose the ${s} from gallery">${I.photo}<input type="file" accept="image/*" id="pic-${s}" hidden></label><button id="rm-${s}" aria-label="Remove the ${s}">${I.bin}</button></div></div>`).join('')}</div>
-      <div id="busy" role="status" hidden><b id="busyText"></b><div class="bar"><i id="busyBar"></i></div></div></div>
+      <div id="busy" role="status" hidden><b id="busyText"></b><div class="bar"><i id="busyBar"></i></div><button id="busyStop">Stop</button></div><p id="ready" hidden></p></div>
     <div class="box"><h2>Who is it?</h2>${FIELDS.slice(0, 3).map(field).join('')}</div>
     <div class="box"><h2>BNI</h2>${BNI.map(([k, l, h]) => `<label>${l}<input id="f-${k}" autocomplete="off" autocapitalize="words" placeholder="${h}"></label>${k === 'chapter' ? `<div class="row" style="margin-top:8px">${recentChapters().map(c => `<button data-ch="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}`).join('')}</div>
     <div class="box"><h2>How to reach them</h2>${FIELDS.slice(3).map(field).join('')}</div>
@@ -455,6 +460,7 @@ async function editor(card, restored) {
   for (const [k] of BNI) $('f-' + k).oninput = e => { draft[k] = e.target.value; touch(); };
   document.querySelectorAll('[data-ch]').forEach(b => { b.onclick = () => { draft.chapter = b.dataset.ch; touch(); show(); }; });
   $('again').onclick = () => readAll(true);
+  $('busyStop').onclick = () => { stop?.abort(); run++; working = false; draft.unread = true; $('busy').hidden = true; show(); };
   $('f-event').oninput = e => { draft.eventSource = e.target.value; touch(); };
   $('f-notes').oninput = e => { draft.notes = e.target.value; touch(); };
   document.querySelectorAll('[data-ev]').forEach(b => { b.onclick = () => { draft.eventSource = b.dataset.ev; touch(); show(); }; });
@@ -463,18 +469,29 @@ async function editor(card, restored) {
   $('copyRaw').onclick = () => copy(draft.raw);
   $('paste').value = draft.paste; show();
 }
-function touch() { draft.dirty = true; keepDraft(); canSave(); }
+const grow = () => document.querySelectorAll('#view textarea').forEach(t => { t.style.height = 'auto'; t.style.height = Math.max(76, t.scrollHeight + 3) + 'px'; });
+function touch() { grow(); draft.dirty = true; keepDraft(); canSave(); }
 let working = false;
-const canSave = () => { if ($('hR0')) $('hR0').disabled = $('saveBtn').disabled = working || !(draft.f.fullName.trim() || draft.f.companyName.trim()); };
+/** Photos are waiting and the user has not asked for them to be read yet. */
+const toRead = () => !!(draft?.unread && (draft.front || draft.back));
+const canSave = () => {
+  if (!$('hR0')) return;
+  const named = draft.f.fullName.trim() || draft.f.companyName.trim();
+  $('hR0').disabled = working || !named;
+  $('saveBtn').textContent = working ? 'Reading…' : toRead() ? 'Read card details' : 'Save card';
+  $('saveBtn').disabled = working || !(toRead() || named);
+  $('ready').hidden = working || !toRead();
+  $('ready').textContent = draft.front && draft.back ? 'Both photos are ready.' : draft.front ? 'Front is ready. Add the back too, or read it now.' : 'Back is ready. Add the front too, or read it now.';
+};
 function show() {
   for (const s of ['front', 'back']) { $('shot-' + s).innerHTML = draft[s] ? `<img alt="${s} of the card" src="${esc(draft[s])}">` : s === 'front' ? 'Front' : 'Back'; $('rm-' + s).hidden = !draft[s]; }
   for (const [k] of FIELDS) if ($('f-' + k).value !== draft.f[k]) $('f-' + k).value = draft.f[k];
   for (const [k] of BNI) if ($('f-' + k).value !== draft[k]) $('f-' + k).value = draft[k] || '';
   $('stage').classList.toggle('reading', working); document.querySelectorAll('[data-ev]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ev === draft.eventSource)); document.querySelectorAll('[data-ch]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ch === draft.chapter));
-  $('again').hidden = working || !(draft.front || draft.back);
+  $('again').hidden = working || toRead() || !(draft.front || draft.back);
   $('f-event').value = draft.eventSource; $('f-notes').value = draft.notes;
   if ($('paste').value !== draft.paste) $('paste').value = draft.paste;
-  $('raw').textContent = draft.raw; $('rawBox').hidden = !draft.raw; canSave();
+  $('raw').textContent = draft.raw; $('rawBox').hidden = !draft.raw; grow(); canSave();
 }
 /** Refills fields from the card text, leaving alone anything the user typed. Text from the phone's scanner wins over ours. */
 function apply() {
@@ -496,7 +513,7 @@ async function addPhoto(side, file) {
 function usePhotos(got) {
   const sides = Object.keys(got).filter(s => got[s]); if (!sides.length || !draft) return;
   for (const s of sides) { const c = got[s].flat, k = Math.min(1, 1500 / Math.max(c.width, c.height)); draft[s] = draw(c, c.width * k, c.height * k).toDataURL('image/jpeg', .9); (draft.wide ||= {})[s] = got[s].wide.toDataURL('image/jpeg', .9); draft.lines[s] = []; }
-  draft.dirty = true; keepDraft(); readAll(false);
+  draft.dirty = true; draft.unread = true; stop?.abort(); run++; working = false; $('busy').hidden = true; keepDraft(); show(); scrollTo(0, 0);
 }
 let run = 0, stop = null;
 /** Reads both sides together. A newer photo replaces a reading that is still going. */
@@ -527,7 +544,7 @@ async function readAll(again) {
     else { toast(why || 'No text found. Try a closer, brighter photo.', null, null, 7000); $('pasteBox').open = true; }
   } catch (e) {
     console.error(e); if (live()) { toast('Could not read this card. Use your phone’s text scanner, or type it in.', null, null, 6000); $('pasteBox').open = true; }
-  } finally { clearInterval(tick); if (run === me) { working = false; if (live()) { $('busy').hidden = true; show(); } } }
+  } finally { clearInterval(tick); if (run === me) { working = false; mine.unread = false; if (draft === mine) keepDraft(); if (live()) { $('busy').hidden = true; show(); } } }
 }
 async function save() {
   const d = draft, old = cards.find(c => c.id === d.id), id = d.id || crypto.randomUUID();
