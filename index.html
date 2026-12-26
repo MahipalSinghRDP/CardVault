@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>CardVault</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17306a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CardVault">
+<style>
+@font-face{font-family:Schibsted;src:url(fonts/text.woff2) format("woff2");font-weight:400 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#eff6f8,#061320);--card:light-dark(#fff,#0f2232);--field:light-dark(#e6f0f3,#1a3243);--ink:light-dark(#0a2037,#eaf7f9);--mute:light-dark(#506778,#9cb7c4);--line:light-dark(#dbe7eb,#21394a);--grad:linear-gradient(90deg,#17306a,#13576f 58%,#138078);--laser:linear-gradient(90deg,#43e3f3,#58efa6);--tint:light-dark(#d6f4f3,#0d3d47);--tintink:light-dark(#07565d,#8df0e8);--red:light-dark(#c4251c,#ff9a90);--lift:0 10px 28px light-dark(#0a35502b,#0008)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Schibsted,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+button,input,textarea{font:inherit;color:inherit}
+button,.btn{min-height:46px;border:0;border-radius:14px;padding:9px 16px;background:var(--field);color:var(--ink);font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;text-align:center;line-height:1.2;font-size:16px;transition:transform .12s}
+button:active,.btn:active{transform:scale(.97)}
+button:disabled,.btn.off{opacity:.4;pointer-events:none}
+:focus-visible{outline:3px solid #22b8cc;outline-offset:2px}
+.blue{background:var(--laser);color:#04263a}.danger{color:var(--red)}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{position:sticky;top:0;z-index:5;background:var(--grad);color:#fff}
+header>div{max-width:720px;margin:auto;padding:8px 12px;display:flex;align-items:center;gap:2px;min-height:62px}
+header h1{font-size:19px;font-weight:750;margin:0 auto 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header button{background:none;color:#fff;padding:8px 11px}header button.pillb{background:#ffffff24;min-height:40px;border-radius:99px;padding:6px 16px}
+main{max-width:720px;margin:auto;padding:0 16px 130px}
+.stage{background:var(--grad);color:#fff;margin:0 -16px 18px;padding:6px 16px 26px;border-radius:0 0 30px 30px}
+.stage h2{font-size:40px;line-height:1.02;font-weight:800;letter-spacing:-.025em;margin:4px 0 4px}.stage p{margin:0;color:#c5e9ee}
+.search{position:relative;margin-top:16px}.search svg{position:absolute;left:14px;top:14px;color:#506778}.search input{background:#fff;color:#0a2037;padding-left:46px;height:50px;border-radius:16px}
+input,textarea{width:100%;border:1.5px solid transparent;border-radius:12px;background:var(--field);padding:11px 13px;font-size:16px}input:focus,textarea:focus{border-color:#22b8cc;outline:0}
+textarea{resize:vertical;min-height:76px;display:block}
+label{display:block;font-size:14px;color:var(--mute);margin-top:12px}label>input,label>textarea{color:var(--ink);margin-top:3px}
+label.btn{margin:0;color:var(--ink)}label.btn.blue{color:#04263a}
+.box{background:var(--card);border-radius:22px;padding:18px;margin-bottom:14px;box-shadow:0 1px 2px light-dark(#0a355014,#0000)}
+.box:first-child{margin-top:18px}.box h2{font-size:18px;font-weight:750;margin:0 0 6px}.box h2 .mute{font-size:14px}
+.mute{color:var(--mute);font-size:15px}p{margin:6px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 8px;padding:0 16px 4px;scrollbar-width:none}.chips button{flex:none;border-radius:99px;min-height:40px;padding:6px 16px;background:var(--card);font-size:15px}.chips button[aria-pressed=true],.row button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.day{font-size:15px;font-weight:700;color:var(--mute);margin:18px 2px 8px}
+.item{display:flex;width:100%;text-align:left;justify-content:flex-start;gap:14px;background:var(--card);border-radius:20px;padding:10px;margin-bottom:10px;font-weight:400}
+.item>span:last-child{flex:1}.item b,.item small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item b{font-size:17px;font-weight:750}.item small{color:var(--mute);font-size:14.5px}
+.thumb{width:112px;height:70px;border-radius:11px;object-fit:cover;flex:none;background:var(--field);box-shadow:0 2px 8px #0003}
+.made{display:flex;align-items:flex-end;padding:8px 9px;color:#fff;font-weight:750;font-size:12.5px;line-height:1.15;overflow:hidden;overflow-wrap:anywhere}
+.item.big{display:block;padding:12px 12px 14px;border-radius:26px;box-shadow:var(--lift)}.item.big .thumb{width:100%;height:auto;aspect-ratio:1.62;border-radius:17px;margin-bottom:12px;display:block}.item.big .made{display:flex;font-size:26px;padding:20px}.item.big b{font-size:22px}.item.big>span:last-child{display:block;padding:0 4px}
+.pill{display:inline-block;max-width:100%;background:var(--tint);color:var(--tintink);border-radius:99px;padding:3px 11px;font-size:13.5px;font-weight:650;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stage .pill{background:#ffffff24;color:#fff}
+.dock{position:fixed;left:0;right:0;bottom:0;padding:22px 16px max(18px,env(safe-area-inset-bottom));z-index:4;display:flex;justify-content:center;background:linear-gradient(transparent,var(--bg) 55%);pointer-events:none}.dock button{pointer-events:auto}
+#fab{border-radius:99px;min-height:62px;padding:14px 34px;font-size:18px;font-weight:750;box-shadow:0 12px 30px #1fb8b566}#fab svg{width:26px;height:26px}#saveBtn{width:100%;max-width:688px;min-height:58px;font-size:18px;border-radius:18px;box-shadow:0 12px 30px #1fb8b555}
+.slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.shot{width:100%;aspect-ratio:1.6;border-radius:15px;background:#ffffff14;border:1.5px dashed #ffffff55;display:grid;place-items:center;color:#c5e9ee;font-size:14px;overflow:hidden;position:relative;padding:0}
+.shot:has(img){border:0;box-shadow:0 10px 24px #0006}.shot img{width:100%;height:100%;object-fit:contain}
+.tools{display:flex;justify-content:center;gap:6px;margin-top:8px}.tools button,.tools label.btn{background:#ffffff1f;color:#fff;min-height:44px;width:44px;padding:0;border-radius:50%}
+.reading .shot:has(img)::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,#fff9 50%,transparent 65%);background-size:250% 100%;animation:sweep 1.4s linear infinite}@keyframes sweep{from{background-position:130% 0}to{background-position:-60% 0}}
+#busy{margin-top:16px;text-align:center}.bar{height:5px;border-radius:9px;background:#ffffff2b;overflow:hidden;margin-top:9px}.bar i{display:block;height:100%;width:4%;background:var(--laser);transition:width .4s}
+.gallery{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:4px -16px 0;padding:0 16px 20px;scrollbar-width:none}
+.gallery button{flex:0 0 100%;scroll-snap-align:center;padding:0;background:none;border-radius:20px;overflow:hidden;box-shadow:0 14px 34px #0007}.gallery.pair button{flex-basis:90%}.gallery img{width:100%;max-height:46vh;object-fit:cover;display:block}
+.who h2{font-size:32px;overflow-wrap:anywhere}.who p{font-size:16.5px}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:20px}.acts>*{flex-direction:column;background:none;color:#fff;padding:0;gap:7px;font-size:14px;min-height:84px;justify-content:flex-start}.acts i{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#ffffff24}.acts .go i{background:#1fa855}.acts svg{width:25px;height:25px}
+.copy{width:100%;display:block;text-align:left;background:none;border-radius:0;border-top:1px solid var(--line);padding:11px 0;font-weight:550;overflow-wrap:anywhere;white-space:pre-line;line-height:1.4}.copy:first-of-type{border:0}.copy small{display:block;color:var(--mute);font-size:14px;font-weight:400}
+#toast{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:light-dark(#0a2037,#eaf7f9);color:light-dark(#fff,#0a2037);padding:12px 18px;border-radius:16px;z-index:30;display:flex;align-items:center;gap:12px;width:max-content;max-width:92vw;font-size:15.5px;font-weight:550;box-shadow:var(--lift)}
+#toast button{background:none;color:light-dark(#7cf0e4,#07565d);padding:4px 6px}
+dialog{border:0;padding:0;background:#04101b;color:#fff;width:100vw;height:100dvh;max-width:none;max-height:none}
+dialog[open]{display:flex;flex-direction:column}
+dialog.small{background:var(--card);color:var(--ink);width:min(92vw,390px);height:fit-content;margin:auto;border-radius:26px;padding:24px}dialog.small::backdrop{background:#04101bb0}dialog.small h2{font-size:21px;margin:0 0 6px}
+#cam{overflow:hidden}#camVideo,#camOver{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camTop{position:relative;z-index:2;padding:max(16px,env(safe-area-inset-top)) 16px 60px;background:linear-gradient(#000b,transparent);text-align:center}
+.steps{display:flex;justify-content:center;gap:8px;margin-bottom:12px}.steps span{font-size:14px;font-weight:650;padding:5px 14px;border-radius:99px;background:#ffffff26;color:#fffc}.steps .on{background:#fff;color:#0a2037}.steps .ok{background:#1fa855;color:#fff}
+#camTitle{margin:0;font-weight:750;font-size:22px;line-height:1.2;text-shadow:0 1px 8px #000a}
+#camFrame{position:absolute;z-index:1;left:7%;right:7%;top:50%;aspect-ratio:1.6;transform:translateY(-50%);--c:#4be6f4;background:linear-gradient(var(--c) 0 0) 0 0/34px 4px,linear-gradient(var(--c) 0 0) 0 0/4px 34px,linear-gradient(var(--c) 0 0) 100% 0/34px 4px,linear-gradient(var(--c) 0 0) 100% 0/4px 34px,linear-gradient(var(--c) 0 0) 0 100%/34px 4px,linear-gradient(var(--c) 0 0) 0 100%/4px 34px,linear-gradient(var(--c) 0 0) 100% 100%/34px 4px,linear-gradient(var(--c) 0 0) 100% 100%/4px 34px;background-repeat:no-repeat;transition:opacity .15s}
+#camFrame::after{content:"";position:absolute;left:4%;right:4%;height:2px;background:var(--laser);box-shadow:0 0 16px 3px #43e3f3;animation:scan 2.2s ease-in-out infinite alternate}@keyframes scan{from{top:6%}to{top:94%}}
+#cam.found #camFrame,#cam.blocked #camFrame{opacity:0}#cam.flash::after{content:"";position:absolute;inset:0;background:#fff;z-index:5;animation:fl .35s forwards}@keyframes fl{to{opacity:0}}
+#camThumb{position:absolute;z-index:2;right:16px;bottom:112px;width:104px;border-radius:10px;border:2px solid #fff;box-shadow:0 6px 18px #000a}
+#camNo{position:relative;z-index:3;margin:auto;padding:24px;text-align:center;max-width:420px}
+.cropBar{position:relative;z-index:3;display:flex;gap:10px;padding:12px 16px;justify-content:space-between;margin-top:auto;padding-bottom:max(20px,env(safe-area-inset-bottom))}#cam .cropBar{padding-top:60px;background:linear-gradient(transparent,#000b)}#cam .cropBar button{background:#ffffff2e;color:#fff;backdrop-filter:blur(12px);border-radius:99px;min-height:52px;padding:9px 20px}#cam .cropBar #camSkip{background:#fff;color:#0a2037}#camLight[aria-pressed=true]{background:#fff!important;color:#0a2037!important}
+#zoomBox{flex:1;overflow:auto;display:flex}#zoomBox img{width:100%;margin:auto;touch-action:pan-x pan-y pinch-zoom}#zoomBox img.big{width:250%;max-width:none}
+summary{cursor:pointer;font-weight:650;min-height:32px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 inherit;margin:8px 0;color:var(--mute)}
+#setup{width:100%;background:var(--tint);color:var(--tintink);border-radius:20px;padding:16px;margin-bottom:14px;text-align:left;justify-content:flex-start}
+.empty{text-align:center;padding:20px 8px}.mark{display:block;margin:2px auto 14px;filter:drop-shadow(0 16px 30px #0007)}
+.empty h2{margin:0 0 6px;font-size:27px;font-weight:800;line-height:1.1;letter-spacing:-.015em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div id="head"><h1>CardVault</h1></div></header>
+<main id="view"></main>
+<div class="dock" id="dock" hidden><button id="fab" class="blue"></button><button id="saveBtn" class="blue">Save card</button></div>
+<div id="toast" role="status" hidden></div>
+
+<dialog id="cam" aria-label="Card scanner">
+  <video id="camVideo" autoplay playsinline muted></video><canvas id="camOver"></canvas><div id="camFrame"></div>
+  <div id="camTop"><div class="steps" id="camSteps"></div><p id="camTitle" role="status"></p></div>
+  <img id="camThumb" alt="Front of the card, captured" hidden>
+  <div id="camNo" hidden><h2>The camera is blocked here</h2><p>Open this page in Chrome or Safari and allow the camera.</p><p>For now, take a photo with your phone's camera, then choose it here.</p><label class="btn blue">Choose a photo<input type="file" accept="image/*" capture="environment" id="camFile" hidden></label></div>
+  <div class="cropBar"><button id="camCancel">Close</button><button id="camLight" aria-pressed="false">Light</button><button id="camManual">Take it now</button><button id="camSkip">No back side</button></div>
+</dialog>
+<dialog id="book" class="small"><h2>Save to phone book</h2><p class="mute">This test page is not allowed to open your phone book. In the final app, on its own web address, this button opens your phone's Add contact screen.</p><p class="mute">For now you can copy the details.</p><div class="two" style="margin-top:14px"><button id="bookClose">Close</button><button id="bookCopy" class="blue">Copy details</button></div></dialog>
+<dialog id="zoom" aria-label="Card photo"><div id="zoomBox"><img alt="Card photo" id="zoomImg"></div><div class="cropBar"><span class="mute" style="align-self:center">Tap the photo to zoom</span><button id="zoomClose">Close</button></div></dialog>
+<dialog id="ask" class="small"><h2 id="askTitle"></h2><p id="askText" class="mute"></p><div class="two" style="margin-top:14px"><button id="askNo">Cancel</button><button id="askYes" class="danger"></button></div></dialog>
+
+<script src="parser.js"></script>
+<script src="detect.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
