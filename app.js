@@ -181,20 +181,18 @@ async function scan(sides) {
     };
     let first = null;
     for (const side of sides) {
-      const back = side === 'back' && sides.length > 1; let last = null, still = 0, moved = !back && true, spent = 0; const since = Date.now(); manual = false;
+      const back = side === 'back' && sides.length > 1; let last = null, still = 0, spent = 0; const since = Date.now(); manual = false;
       vis('camSkip', back); steps(side);
       while (open) {
-        await wait(moved ? Math.max(90, spent * 3) : 260); if (!video.videoWidth || document.hidden) continue;
+        await wait(side === 'back' ? 90 : Math.max(90, spent * 3)); if (!video.videoWidth || document.hidden) continue;
+        // The back is never taken automatically: the user turns the card in their own time and taps the button.
+        if (side === 'back' && !manual) { outline(null); say(back ? 'Take your time. Turn the card over, then tap the button' : 'Show the back, then tap the button', back); await wait(60); continue; }
         if (Date.now() - since > 25000 && !manual) { outline(null); say('Tap the button to take the photo'); await wait(200); continue; } // stop looking, so the phone stays cool
         const t0 = performance.now();
         const s = small(video), f = findQuad(s.d, s.W, s.H), q = f && f.score > 1.05 ? f.q : null; spent = performance.now() - t0;
         if (video.paused) video.play().catch(() => {});
         if (manual) { const c = grab(video); got[side] = { c, q, p: q && print(s, q) }; first = got[side].p; break; }
         const p = q && print(s, q);
-        if (back && !moved) { // wait until the card has really been turned over
-          if (p && first && alike(p, first) < .75) moved = true; // clearly a different side
-          else { say('Turn the card over, then tap the button', true); outline(null); last = null; continue; }
-        }
         if (!q) { still = 0; last = null; outline(null); say(side === 'front' ? 'Front: hold steady or tap the button' : 'Back: hold steady or tap the button'); continue; }
         const shift = last ? Math.max(...q.map((a, i) => Math.hypot(a[0] - last[i][0], a[1] - last[i][1]))) : 1; last = q;
         const size = Math.max(Math.hypot((q[1][0] - q[0][0]) * s.W, (q[1][1] - q[0][1]) * s.H) / s.W, Math.hypot((q[3][0] - q[0][0]) * s.W, (q[3][1] - q[0][1]) * s.H) / s.H);
